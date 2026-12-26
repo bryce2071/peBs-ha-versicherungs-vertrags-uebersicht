@@ -21,6 +21,10 @@ def _q(*schluessel: str) -> list[dict[str, str]]:
     return [q for q in (wissen.quelle(s) for s in schluessel) if q]
 
 
+# So weit dürfen Mitteilung und neuer Beitrag auseinanderliegen, damit das Sonderkündigungsrecht dazugehört
+SONDERKUENDIGUNG_TAGE = 120
+
+
 def _eur(x: float | None) -> str:
     if x is None:
         return "–"
@@ -191,20 +195,47 @@ def _teuer(vs: list[dict], heute: str, haushalt: dict[str, Any]) -> list[dict]:
     return aus
 
 
-def _vpi_pa(von: str, bis: str) -> float | None:
-    j1, j2 = int(von[:4]), int(bis[:4])
+def _prozent(x: float, stellen: int = 1) -> str:
+    return f"{x:.{stellen}f} %".replace(".", ",")
+
+
+def _inflation_text(von: str, bis: str) -> str:
+    """Inflation zum Vergleich. Der VPI steht als Jahresdurchschnitt bereit: Innerhalb eines Jahres und für ein Jahr ohne
+    Wert zählt deshalb die letzte bekannte Jahresrate – nie „0 %“, nur weil zweimal derselbe Wert herauskommt."""
     vpi = wissen.VPI
-    a = vpi.get(j1) or vpi.get(max((j for j in vpi if j <= j1), default=0))
-    b = vpi.get(j2) or vpi.get(max(vpi))
-    if not a or not b:
+    j1, j2 = int(von[:4]), min(int(bis[:4]), max(vpi))
+    if j1 < j2 and j1 in vpi and j2 in vpi:
+        rate = ((vpi[j2] / vpi[j1]) ** (1 / (j2 - j1)) - 1) * 100
+        return f" Inflation {j1} bis {j2}: etwa {_prozent(rate)} pro Jahr."
+    if j2 not in vpi or j2 - 1 not in vpi:
+        return ""
+    return f" Inflation {j2}: etwa {_prozent((vpi[j2] / vpi[j2 - 1] - 1) * 100)}."
+
+
+def _tage(a: str, b: str) -> int:
+    return abs((datetime.date.fromisoformat(a[:10]) - datetime.date.fromisoformat(b[:10])).days)
+
+
+def _sonderkuendigung_zu(v: dict[str, Any], tag: str) -> dict[str, Any] | None:
+    """Das Sonderkündigungsrecht des Vertrags – nur, wenn es zur Erhöhung an diesem Tag gehört.
+
+    Am Vertrag steht nur der jüngste Hinweis; er gehört zur Erhöhung, die seinem Zugang am nächsten liegt."""
+    sk = v.get("sonderkuendigung")
+    if not sk or not sk.get("zugang_ca"):
         return None
-    jahre = max(1, min(j2, max(vpi)) - j1) if j2 > j1 else 1
-    return round(((b / a) ** (1 / jahre) - 1) * 100, 1) if b != a else 0.0
+    tage = [a["bis"] for a in v.get("aenderungen") or [] if a["differenz"] > 0]
+    if v.get("kuenftig"):
+        tage.append(v["kuenftig"]["datum"])
+    abstand = _tage(tag, sk["zugang_ca"])
+    if abstand > SONDERKUENDIGUNG_TAGE or any(_tage(t, sk["zugang_ca"]) < abstand for t in tage):
+        return None
+    return sk
 
 
 def _preis(vs: list[dict], heute: str) -> list[dict]:
     aus = []
     grenze_alt = (datetime.date.fromisoformat(heute) - datetime.timedelta(days=550)).isoformat()
+    alt = (datetime.date.fromisoformat(heute) - datetime.timedelta(days=SONDERKUENDIGUNG_TAGE)).isoformat()
     for v in vs:
         if not _aktiv(v):
             continue
@@ -219,23 +250,22 @@ def _preis(vs: list[dict], heute: str) -> list[dict]:
             jahr = int(a["bis"][:4])
             if hs == "wohngebaeude" and wissen.ANPASSUNGSFAKTOR_WG.get(jahr):
                 f = wissen.ANPASSUNGSFAKTOR_WG[jahr] * 100
-                vergleich = (f" Der Anpassungsfaktor Wohngebäude lag {jahr} bei +{f:.2f} %"
+                vergleich = (f" Der Anpassungsfaktor Wohngebäude lag {jahr} bei +{_prozent(f, 2)}"
                              + (" – die Erhöhung liegt darüber, das spricht für ein Sonderkündigungsrecht."
                                 if a["prozent"] > f + 1 else "."))
             elif hs == "kfz" and wissen.KFZ_INDEX.get(jahr):
                 vergleich = f" Kfz-Versicherungen wurden {jahr} im Schnitt um {wissen.KFZ_INDEX[jahr] * 100:.0f} % teurer."
-            inflation = _vpi_pa(a["von"], a["bis"])
-            if inflation is not None:
-                vergleich += f" Inflation im Zeitraum etwa {inflation:.1f} % pro Jahr."
-            sk = v.get("sonderkuendigung")
+            vergleich += _inflation_text(a["von"], a["bis"])
+            sk = _sonderkuendigung_zu(v, a["bis"])
             frist = None
             if sk and sk.get("frist_bis") and sk["frist_bis"] >= heute:
                 frist = sk["frist_bis"]
                 tipp = (f"Sonderkündigungsrecht wegen Beitragserhöhung: Kündigung bis etwa {_datum(frist)} (ein Monat "
                         "nach Zugang der Mitteilung), vorher Angebote einholen.")
-            elif sk:
-                tipp = ("Das Sonderkündigungsrecht (ein Monat nach Zugang) ist vermutlich abgelaufen – nächste "
-                        f"Möglichkeit: ordentlich bis {_datum(v.get('kuendigen_bis'))}.")
+            elif sk or a["bis"] < alt:
+                tipp = "Das Sonderkündigungsrecht (ein Monat nach Zugang) ist für diese Erhöhung vermutlich abgelaufen"
+                tipp += (f" – nächste Möglichkeit: ordentlich bis {_datum(v['kuendigen_bis'])}." if v.get("kuendigen_bis")
+                         else " – dann bleibt die ordentliche Kündigung.")
             else:
                 tipp = ("Prüfen, ob es eine reine Beitragserhöhung war (dann Sonderkündigungsrecht nach § 40 VVG, "
                         "ein Monat nach Zugang) oder eine Vertragsänderung. Angebote vergleichen.")
@@ -255,7 +285,7 @@ def _preis(vs: list[dict], heute: str) -> list[dict]:
                 f"Angekündigt: {_eur(k['jahresbeitrag'])} statt {_eur(v['jahresbeitrag'])} im Jahr.",
                 "Bei einer Beitragserhöhung besteht ein Sonderkündigungsrecht (ein Monat nach Zugang der Mitteilung). "
                 "Jetzt vergleichen.", [v], quellen=_q("vvg40"),
-                frist=(v.get("sonderkuendigung") or {}).get("frist_bis") or v.get("kuendigen_bis"),
+                frist=(_sonderkuendigung_zu(v, k["datum"]) or {}).get("frist_bis") or v.get("kuendigen_bis"),
                 mehrkosten=round(k["jahresbeitrag"] - v["jahresbeitrag"], 2)))
     return aus
 

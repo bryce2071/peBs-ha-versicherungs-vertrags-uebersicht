@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.27.0";
+const VERSION = "1.27.1";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -2573,6 +2573,7 @@ class PebsVersicherungenKarte extends HTMLElement {
         "<b>Bereiche und Zahlen (neu in 1.27):</b> Jeder Bereich hat eine eigene Hintergrundfarbe und einen farbigen Rand links – rot „Wichtig“, orange „Prüfen“, grau „Hinweise“, hellblau die Rückfragen an Claude. Die orange Zahl neben der Überschrift sagt, wie viele Befunde dort offen sind. Oben steht die Aufteilung („… offen = Wichtig + Prüfen + Hinweise“): zusammen genau die Zahl am Reiter „Prüfung“ und oben am Tab, und sie zählt links bei „Finanzen“ mit. Antippen springt zum Bereich. Beantwortete Befunde zählen nicht mehr mit.",
         "Aus der Übersicht kommst du per Tipp auf einen Befund direkt hierher – er steht dann ganz oben und ist kurz umrandet.",
         "Befunde nach Wichtig, Prüfen und Hinweise – etwa doppelte Verträge, verzichtbare Bausteine, Beitrag über Richtwerten, Preissprünge, Sonderkündigungsrecht, fehlender Schutz –, jeweils mit Quelle und geschätzter Ersparnis.",
+        "<b>Beitragserhöhungen (genauer seit 1.27.1):</b> Die Frist für das Sonderkündigungsrecht steht nur bei der Erhöhung, zu der die Mitteilung gehört. Bei älteren Erhöhungen steht dort die nächste ordentliche Kündigung. Der Vergleich mit der Inflation nennt das Jahr, für das der Wert gilt – für das laufende Jahr gibt es noch keinen Jahreswert, dann zählt das letzte.",
         "Beantworten: „Ist so gewollt“, „Habe ich geändert“ oder eine Notiz. Beantwortete Befunde stehen darunter, erledigte im Verlauf.",
         "<b>Dazu in anderen Integrationen (neu in 1.25):</b> Die zugeklappte Zeile unter einem Befund zeigt, was deine anderen peBs-Integrationen zu seinen Verträgen wissen (Abbuchungen, Hinweise, Dokumente, Claude-Fragen, Aufgaben). Eine Antwort hier gilt über die Zentrale im peBs Assistenten auch dort, wo dieselbe Sache steht – und umgekehrt („Erledigt in … am …“).",
         "<b>Befunde zur Zahlung (neu in 1.23):</b> „vermutlich abgelaufen – letzte Zahlung am …“, „umgestellt – weiter bezahlt wird …“, „Zahlung fehlt seit …“ (bei Haus-, Haftpflicht-, Fahrzeug- und Existenzschutz als Wichtig, weil ohne Beitrag der Schutz entfallen kann), „keine Zahlung in den Kontoauszügen“ oder „als beendet geführt, aber noch bezahlt“. Dort stehen statt „Ist so gewollt“ die Knöpfe <b>Läuft noch</b> – der Vertrag zählt weiter wie laufend, bis wieder eine Zahlung kommt und danach erneut eine ausbleibt – und <b>Ist beendet</b>: trägt beim Vertrag den Status „beendet“ ein, mit dem Tag, bis zu dem er bezahlt ist, als Ende (unter „Angaben korrigieren“ änderbar). Notiz und Rückfrage an Claude gehen wie bei jedem Befund.",

@@ -32,6 +32,9 @@
   `beurteilen` läuft in `vertraege.zusammenfuehren` vor `_abgeleitet`, `texte` nach dem Benennen. Wunsch des Nutzers:
   bei Verträgen immer auch prüfen, wie lange es keine Zahlung mehr gab – auch Claude bekommt das mit
   (`rueckfragen.ZAHLUNGEN_PRUEFEN` in `offene_auftraege`).
+- Beitragserhöhungen ab 1.27.1 (`pruefung._preis`): Am Vertrag steht nur das jüngste Sonderkündigungsrecht;
+  `_sonderkuendigung_zu` gibt es nur der Erhöhung, die dem Zugang am nächsten liegt (höchstens `SONDERKUENDIGUNG_TAGE`).
+  `_inflation_text` nennt immer das Jahr; ohne neuen Jahreswert in `wissen.VPI` zählt die letzte bekannte Jahresrate.
 - Bezahlt, aber kein Vertrag ab 1.24.0: `konto.zuordnen` sammelt Abbuchungen ohne Treffer (`_ohne`, wird in
   `vertraege.zusammenfuehren` herausgenommen), `zahlungen.ohne_vertrag` fasst sie je Nummer im Zweck zusammen
   (`konto["ohne_vertrag"]`, nur laufende Reihen; Umbuchungen, Krypto und `versicherung: False` – reine Sparbuchungen

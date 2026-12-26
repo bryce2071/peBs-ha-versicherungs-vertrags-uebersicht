@@ -42,6 +42,27 @@ def test_preissprung_und_antwort():
     assert not next(x for x in erg2["befunde"] if x["id"] == b["id"])["offen"]
 
 
+def test_sonderkuendigung_nur_bei_der_eigenen_erhoehung():
+    def a(von, bis, alt, neu):
+        return {"von": von, "bis": bis, "alt": alt, "neu": neu, "differenz": neu - alt,
+                "prozent": (neu / alt - 1) * 100, "zahlweise_alt": "jährlich", "zahlweise_neu": "jährlich"}
+
+    v = _v("k", aenderungen=[a("2025-03-01", "2025-12-10", 200.0, 240.0), a("2025-12-10", "2026-12-20", 240.0, 290.0)],
+           jahresbeitrag=290.0, kuendigen_bis="2027-11-30",
+           sonderkuendigung={"grund": "x", "zugang_ca": "2026-12-20", "frist_bis": "2027-01-20"})
+    befunde = pruefung.pruefen([v], {}, None, None, {}, "2026-12-27")["befunde"]
+    alt, neu = sorted((b for b in befunde if b["regel"] == "preis"), key=lambda b: b["id"])
+    assert neu["frist"] == "2027-01-20" and "20.01.2027" in neu["tipp"]
+    assert alt["frist"] == "2027-11-30" and "abgelaufen" in alt["tipp"] and "20.01.2027" not in alt["tipp"]
+    for b in (alt, neu):
+        assert "Inflation 2025: etwa 2,2 %" in b["text"] and "0.0" not in b["text"]
+
+
+def test_inflation_text():
+    assert pruefung._inflation_text("2023-05-01", "2025-05-01") == " Inflation 2023 bis 2025: etwa 2,2 % pro Jahr."
+    assert pruefung._inflation_text("2015-01-01", "2015-12-01") == ""
+
+
 def test_sparpotenzial_je_vertrag_gedeckelt():
     rs = _v("rs", sparten=["rechtsschutz"], kategorie="haftung", hauptsparte="rechtsschutz", jahresbeitrag=650.0,
             zahlweise="vierteljährlich")
