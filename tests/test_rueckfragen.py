@@ -178,7 +178,7 @@ def test_antwort_pruefen_gut():
     assert fehler == []
     assert "[IBAN]" in sauber["antwort"]
     texte = [v["text"] for v in sauber["vorschlaege"]]
-    assert texte[0] == "Befund „Zwei Kfz-Verträge für XY-AB 123“: Habe ich geändert – alter Vertrag gekündigt"
+    assert texte[0] == "Befund „Zwei Kfz-Verträge für XY-AB 123“: Habe ich geändert (erledigt) – alter Vertrag gekündigt"
     assert texte[1] == ("Vertrag „Kfz · XY-AB 123“: Status → beendet, Ende → 01.10.2026 "
                         "(keine Abbuchung mehr seit Oktober)")
     assert texte[2] == "Dokument „Brief.pdf“ dem Vertrag „Rechtsschutz“ zuordnen"
