@@ -75,6 +75,41 @@
   alte Ergebnisse wirklich falsch wären; zum Ausprobieren den Dienst `probelauf` nehmen (siehe unten).
 - Zahlen in `wissen.py` (Richtwerte, Steuerwerte, Garantiezins, Verbraucherpreisindex) immer mit Quelle und Stand pflegen; Texte sachlich, keine Produktempfehlungen.
 
+## Grundregeln des Auslesens (1.0.0 bis 1.0.4, Chat vom 5./6.12.2026)
+
+Gelten weiter; beim Umbau von `auslesen.py`/`vertraege.py` erhalten (Tests in `tests/test_auslesen.py` und
+`tests/test_vertraege.py` mit erfundenen Beispielen).
+
+- Quellen der ersten Fassung: Paperless über die Volltextsuche mit Platzhaltern (`const.PAPERLESS_SUCHE`, z. B.
+  `*versicherung`, weil Komposita sonst fehlen) plus Abgleich über Titel, Korrespondent und Dokumenttyp aller Dokumente
+  (`quellen.paperless_liste`, `META_MUSTER`); Synology Drive per WebDAV (Zugang der webdav-Integration, ohne Angabe der
+  erste Eintrag; Ordner heute über `ablageorte.py`, siehe oben); Gmail per IMAP nur lesend für Coinbase-Kaufmails
+  (`krypto.kaufmail_lesen`); Bestand und Kurs aus den Coinbase-Sensoren. Die Karte steht im Dashboard „Finanzen“, Tab
+  „Versicherungen“.
+- Dokumentart (`auslesen.dokument_art`): zuerst Bankauszug, dann die Regeln `_ART_REGELN` auf den Titel, dann
+  Angebot/Antrag im Titel, dann dieselben Regeln auf den Textanfang, Angebot/Antrag zuletzt. „Angebot“/„Antrag“ zählen
+  nur als ganzes Wort (`_ANGEBOT`, „beantragt“ ist kein Antrag). Ein Titel wie „Versicherungsschein zum Antrag …“ bleibt
+  Police.
+- Kontoauszüge der Bank (`auslesen.bankauszug`: Kontoauszug/Umsätze + Buchungstag/Kontostand + Lastschrift/Gutschrift;
+  nicht bei Bauspar, Versicherungsschein, Depot im Kopf) → Art `bankauszug`, keine Verträge. Ihre Abbuchungen nennen
+  Versicherer und Nummern und erzeugten sonst Schein-Verträge. Jahreskontoauszüge von Bausparverträgen bleiben
+  `kontoauszug`. (Zahlungen kommen seit 1.23.0 aus dem Finanzguru-Export, nicht aus diesen PDFs.)
+- Angebote und Anträge (`vertraege._vertrag_bauen`): Sie hängen am Vertrag, bestimmen ihn aber nur, wenn es sonst kein
+  Dokument gibt – sonst würden angebotene Beiträge oder nur angebotene Sparten übernommen. Beispiel: Ein Antrag für einen
+  Zweitwagen nennt die Nummer des Erstvertrags; Beginn und Hauptfälligkeit daraus gehören nicht zum Erstvertrag.
+  Ausnahme Produktname: aus dem Antrag vor dem der Übersicht.
+- Nur aus Angeboten/Anträgen bekannt → Status `unbestaetigt`: zählt nicht zu Beiträgen, Vermögen, Steuern und den
+  meisten Prüfungen (Befund `daten_unbestaetigt`). Ausnahme: Ein Änderungs- oder Erhöhungsantrag bzw. „zur Versicherung
+  Nr.“ (`_ANGEBOT_BESTAND` → `beleg["bestand"]`) betrifft einen bestehenden Vertrag. `_unbestaetigte_zuordnen` setzt
+  `vermutlich_zu`, wenn genau ein bestätigter Vertrag desselben Versicherers mit gemeinsamer Sparte passt; die Karte zeigt
+  „Vermutlich“ mit dem Knopf „Dokumente dort zuordnen“ (Dienst `dokument_zuordnen` je Dokument).
+- Produktnamen (`_PRODUKTE`) nur, wenn sie zur Sparte passen: BOXflex nur Sach- und Personenversicherungen,
+  IndexGarant/bAV Strategie plus nur bAV, CLIP nur Lebensversicherung, mobil komfort nur Kfz.
+- Nummern nach „Schaden-“ oder „Vorgangs-“ sind keine Vertragsnummern (`nummern`).
+- Feste Laufzeit: Liegt `ablauf` nach der nächsten Hauptfälligkeit, ist erst zum Ablauf ordentlich kündbar
+  (`v["mindestlaufzeit"]`, Karte: „feste Laufzeit – vorher nur Sonderkündigung“).
+- Hauptfälligkeit (1.0.4) auch in der Form „jeweils zum 01.01.“ bzw. „ist der 1.1.“.
+
 ## Dokumente, Dateien und doppelte Verträge (1.1.0 bis 1.5.1, Chat vom 7.12.2026)
 
 - Wünsche des Nutzers: „übernehmen“ nur, wenn man etwas geändert hat; AXA-Policen und -Auskünfte lesen; bei doppelten
