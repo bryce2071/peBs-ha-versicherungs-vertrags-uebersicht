@@ -32,6 +32,9 @@
   `beurteilen` läuft in `vertraege.zusammenfuehren` vor `_abgeleitet`, `texte` nach dem Benennen. Wunsch des Nutzers:
   bei Verträgen immer auch prüfen, wie lange es keine Zahlung mehr gab – auch Claude bekommt das mit
   (`rueckfragen.ZAHLUNGEN_PRUEFEN` in `offene_auftraege`).
+- Sparten ab 1.28.1 (`vertraege._vertrag_bauen`): Ist die häufigste Sparte eine Vorsorge (bAV, Lebensversicherung …),
+  zählen nur Vorsorge und Existenz (z. B. BU) – „Kfz“ oder „Rechtsschutz“ stehen in solchen Schreiben nur am Rand. Sonst
+  steht „kfz“ wie bisher vorne. Nicht bei Teilen mit Beitrag und nicht bei Sparten aus der Übersicht.
 - Beitragserhöhungen ab 1.27.1 (`pruefung._preis`): Am Vertrag steht nur das jüngste Sonderkündigungsrecht;
   `_sonderkuendigung_zu` gibt es nur der Erhöhung, die dem Zugang am nächsten liegt (höchstens `SONDERKUENDIGUNG_TAGE`).
   `_inflation_text` nennt immer das Jahr; ohne neuen Jahreswert in `wissen.VPI` zählt die letzte bekannte Jahresrate.

@@ -259,3 +259,17 @@ def test_programm_aus_user_agent():
     assert vertraege.programm("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 "
                               "Safari/537.36") == "Browser (Windows)"
     assert vertraege.programm("") == "anderes Programm"
+
+
+def test_vorsorge_mit_kfz_am_rand_bleibt_vorsorge():
+    def fakt(nr, sparten):
+        return {"nummer": nr, "sparten": sparten, "beitrag": 100.0, "zahlweise": "monatlich", "versicherer": "Beispiel"}
+
+    belege = [
+        _beleg(20, "2025-08-01", "renteninfo", [fakt("900800700", ["bav", "bu"])], versicherer="Beispiel"),
+        _beleg(21, "2026-08-01", "nachtrag", [fakt("900800700", ["bav", "kfz", "rechtsschutz"])], versicherer="Beispiel"),
+        _beleg(22, "2026-08-01", "police", [fakt("11122233399", ["kfz", "unfall"])], versicherer="Beispiel"),
+    ]
+    vs = {v["nummer"]: v for v in vertraege.zusammenfuehren(belege, {}, HEUTE)["vertraege"]}
+    assert vs["900800700"]["sparten"] == ["bav", "bu"] and vs["900800700"]["kategorie"] == "vorsorge"
+    assert vs["11122233399"]["hauptsparte"] == "kfz"

@@ -403,6 +403,10 @@ def _vertrag_bauen(k: str, eintraege: list[tuple[dict, dict]], roh: Counter | No
     sparten = list(ueb_sparten or []) or [s for s, _ in sp_zaehler.most_common()]
     if teile:
         sparten = list(dict.fromkeys([{"kfz_haftpflicht": "kfz", "kfz_kasko": "kfz"}.get(t, t) for t in teile] + sparten))
+    if not teile and not ueb_sparten and sparten and wissen.kategorie(sparten[0]) == "vorsorge":
+        # Direktversicherung, Lebensversicherung …: „Kfz“ oder „Rechtsschutz“ stehen dort nur am Rand (Werbung,
+        # Hinweise des Versicherers) und sind nicht mitversichert – Berufsunfähigkeit u. Ä. schon
+        sparten = [s for s in sparten if wissen.kategorie(s) in ("vorsorge", "existenz")]
     if "kfz" in sparten:
         sparten = ["kfz"] + [s for s in sparten if s not in ("kfz", "auslandsreise", "unfall", "haftpflicht")]
     sparten = sparten or ["sonstige"]
