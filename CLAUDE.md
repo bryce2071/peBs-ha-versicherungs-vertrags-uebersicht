@@ -61,6 +61,10 @@
   (`bedingungen_text`). Erkannte Aufbauten und Regeln stehen im Kopf von `tarife.py`, erfundene Beispiele in
   `tests/test_tarife.py`. Karte: `_tarifeHtml`, `_tarifTextLaden`.
 - Home-Assistant-Teil: `koordinator.py` (Abläufe, Speicher, Dienste), `auftraege.py` (Rückfragen: Dienste, Zeitplan, Sofort-Start über `pebs_assistent.claude_starten`/`claude_status`, bei älteren Assistenten `sofort_test`; getestet mit den Attrappen in `tests/ha_attrappe.py`), `quellen.py` (Paperless, WebDAV, IMAP), `config_flow.py`, `sensor.py`, `button.py`, `calendar.py`, Karte in `frontend/`.
+- `finanzguru.py` (Finanzguru-Export lesen) ist dieselbe Datei wie in peBs Kontoauszüge (dort das Original samt
+  `tests/test_finanzguru.py`) und Strom & Wasser – Änderungen dort machen und hierher kopieren. Seit 1.5.2 (7.12.2026)
+  verdeckt sie IBANs in Empfänger und Verwendungszweck (`ohne_iban`, „DE…1234“). Abweichung (Stand 27.12.2026): hier
+  liefert `krypto_zahlungen` zusätzlich `umbuchung` – beim Übernehmen einer neuen Fassung erhalten.
 - Drive-Ordner ab 1.21.0 zentral: `ablageorte.py` (gleiche Datei in peBs Kontoauszüge, Krankenkassenleistungen und
   Strom & Wasser – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
   `const.DRIVE_THEMEN`; eingetragene Ordner kommen dazu, die eigene Namenssuche nur ohne beides. `quellen.webdav_liste`
