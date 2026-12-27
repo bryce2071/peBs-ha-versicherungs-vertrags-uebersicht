@@ -22,6 +22,24 @@ WANN = ("sofort", "stunden", "mittag", "abend", "morgen", "lauf")
 OFFEN = ("geplant", "faellig", "laeuft")
 FERTIG = ("beantwortet", "abgebrochen", "fehler")
 BEFUND_ANTWORTEN = ("gewollt", "geaendert", "notiz")
+# Ab 1.31.0: Claude darf einen nicht abgeschlossenen Befund zur Rückfrage selbst abhaken (Feld „erledigt“ in
+# auftrag_speichern): gewollt → „nichts zu tun“, geaendert → „erledigt“ (Zustände wie „Zu tun“, hinweise.py). Nicht bei
+# Befunden zur Zahlung und „ohne Vertrag“: dort ändert die Antwort mehr als den Befund (nur Vorschläge)
+ERLEDIGT_ANTWORTEN = ("gewollt", "geaendert")
+ERLEDIGT_STATUS = {"gewollt": "hat_sich_erledigt", "geaendert": "erledigt"}
+ABHAKEN_NICHT = ("zahlung", "ohne_vertrag")
+ERLEDIGT_ANLEITUNG = (
+    "Abhaken – nur bei Rückfragen, bei denen abhaken mitkommt (die Frage gehört zu einem noch nicht abgeschlossenen "
+    "Befund): pebs_versicherungen.auftrag_speichern zusätzlich mit \"erledigt\": \"gewollt\" (wird „nichts zu tun“), "
+    "wenn die Frage klar sagt, dass der Befund für ihn in Ordnung oder so gewollt ist („passt so“, „ist ok“, „hab ich "
+    "gesehen“, „bleibt so“, „hak das ab“), bzw. \"geaendert\" (wird „erledigt“), wenn er schreibt, dass er es schon "
+    "geändert hat. Nicht bei einer offenen Frage, bei Zweifel („mal sehen“, „muss ich noch prüfen“) oder wenn er erst "
+    "selbst etwas tun will (kündigen, nachfragen) – dann in der antwort sagen, was noch zu tun ist. Abhaken heißt nur, "
+    "dass der Befund abgeschlossen ist – nichts kündigen, bezahlen oder sonst ändern; Änderungen an Verträgen bleiben "
+    "Vorschläge. Einen vorschlag mit art befund für denselben Befund braucht es dann nicht. Die Karte zeigt unter deiner "
+    "antwort, was abgehakt wurde, mit „Rückgängig“. Die antwort trotzdem schreiben, kurz (z. B. „Alles klar – dann ist "
+    "das für dich in Ordnung.“), aber nicht schreiben, dass schon abgehakt ist."
+)
 VERTRAG_STATUS = ("aktiv", "beitragsfrei", "gekuendigt", "beendet", "unklar")
 ZAHLWEISEN = ("monatlich", "vierteljährlich", "halbjährlich", "jährlich", "einmalig")
 # Felder, die ein Vorschlag an einem Vertrag ändern darf (übernommen über vertrag_speichern)
@@ -560,7 +578,31 @@ def antwort_pruefen(roh: Any, *, befunde: dict[str, str], vertraege: dict[str, s
             nr = _zahl(q.get("paperless_id"))
             if nr is not None and nr == int(nr) and nr > 0:
                 quellen.append({"titel": titel or f"Paperless #{int(nr)}", "paperless_id": int(nr)})
-    return {"antwort": antwort, "vorschlaege": vorschlaege, "quellen": quellen}, fehler
+    erledigt = roh.get("erledigt")
+    if erledigt is True:  # wie beim peBs Assistenten: true heißt „in Ordnung“
+        erledigt = "gewollt"
+    erledigt = str(erledigt or "").strip().lower() if erledigt not in (None, False) else ""
+    if erledigt in ("false", "nein", "no", "none"):
+        erledigt = ""
+    if erledigt and erledigt not in ERLEDIGT_ANTWORTEN:
+        fehler.append(f"erledigt „{erledigt}“ – erlaubt: {', '.join(ERLEDIGT_ANTWORTEN)} (oder weglassen).")
+    sauber: dict[str, Any] = {"antwort": antwort, "vorschlaege": vorschlaege, "quellen": quellen}
+    if erledigt:
+        sauber["erledigt"] = erledigt
+    return sauber, fehler
+
+
+def abhaken_befund(a: dict[str, Any], ergebnis: dict[str, Any]) -> dict[str, Any] | None:
+    """Ab 1.31.0: der Befund, den Claude zu dieser Rückfrage abhaken darf – noch nicht abgeschlossen (auch „zu prüfen“
+    oder „später“), nicht zur Zahlung bzw. „ohne Vertrag“ (ABHAKEN_NICHT). None, wenn es nichts abzuhaken gibt."""
+    bezug = a.get("bezug") or {}
+    if bezug.get("art") != "befund":
+        return None
+    b = next((x for x in (ergebnis.get("pruefung") or {}).get("befunde") or [] if x.get("id") == bezug.get("id")),
+             None)
+    if b is None or (b.get("antwort") or {}).get("zu") or b.get("regel") in ABHAKEN_NICHT:
+        return None
+    return {"befund": b["id"], "titel": b.get("titel") or bezug.get("titel") or ""}
 
 
 # ---------------------------------------------------------------- Zusammenhang für die Claude-Aufgabe
@@ -766,6 +808,9 @@ def frage_kontext(a: dict[str, Any], ergebnis: dict[str, Any], auftraege: list[d
         if b is not None:
             k["befund"] = befund_kontext(b)
             vids = list(b.get("vertraege") or [])
+            ab = abhaken_befund(a, ergebnis)
+            if ab:  # ab 1.31.0: Regeln in erledigt_anleitung
+                k["abhaken"] = {"was": f"Befund „{ab['titel']}“", "erledigt": list(ERLEDIGT_ANTWORTEN)}
             if str(b.get("regel") or "").startswith(FSA_REGELN):
                 k["freistellung"] = freistellung.kontext(ergebnis.get("freistellung"))
         else:

@@ -715,6 +715,21 @@ class Uebersicht:
                 "text": hinweise.text(st) if antwort != "notiz" else "Notiz gespeichert.",
                 "vorher": {"status": vor["status"], "spaeter": vor.get("spaeter", "")}}
 
+    async def async_antwort_ersetzen(self, befund_id: str, neu: dict[str, Any] | None) -> None:
+        """Ab 1.31.0 (Claude hakt ab, ``auftraege._abhaken``): Antwort eines Befunds ersetzen (None = wieder offen), neu
+        rechnen und – wie ``async_beantworten`` – den geänderten Stand an die Zentrale melden."""
+        antworten = self.daten["antworten"]
+        heute = self._heute()
+        vorher = verbund.status({"antwort": antworten.get(befund_id)}, heute)
+        if neu is None:
+            antworten.pop(befund_id, None)
+        else:
+            antworten[befund_id] = neu
+        await self.async_aktualisieren("Antwort von Claude", holen=False)
+        nachher = verbund.status({"antwort": antworten.get(befund_id)}, heute)
+        if nachher != vorher:
+            self.hass.async_create_task(self._verbund_melden(befund_id, nachher))
+
     # ------------------------------------------------------------------ peBs-Verbund (ab 1.25.0)
 
     def _befund(self, befund_id: str) -> dict[str, Any] | None:

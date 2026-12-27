@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_versicherungen"
 NAME = "peBs Versicherungen & Verträge"
-VERSION = "1.30.0"
+VERSION = "1.31.0"
 REPO = "https://github.com/bryce2071/peBs-versicherungs-vertrags-bersicht"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -112,7 +112,7 @@ DIENST_VERBUND_SUCHEN = "verbund_suchen"  # Verträge zu Bezügen anderer Integr
 VERBUND_STATUS = ("offen", "erledigt", "ignoriert", "spaeter")
 VERBUND_EREIGNIS = "pebs_verbund_geaendert"
 VERBUND_ZENTRALE = "pebs_assistent"
-AUFTRAG_AKTIONEN = ("neu", "abbrechen", "entfernen", "gelesen", "uebernehmen", "aufgabe")
+AUFTRAG_AKTIONEN = ("neu", "abbrechen", "entfernen", "gelesen", "uebernehmen", "aufgabe", "erledigt_zurueck")
 
 # Rückfragen an Claude – beantwortet von der geplanten Claude-Aufgabe des peBs Assistenten, die auch dessen
 # Dokumente auswertet. Sofort-Start über dessen Dienst sofort_test (API-Token liegt nur dort).

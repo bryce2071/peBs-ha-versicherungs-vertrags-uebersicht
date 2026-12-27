@@ -78,5 +78,9 @@ Speichern: `pebs_versicherungen.auftrag_speichern {"auftrag": "<v…>", "antwort
   - `{"art": "dokument", "dokument": "<schluessel>", "vertrag": "<id>" oder "ignorieren", "notiz": "Grund"}`
 - quellen (optional, höchstens 10): `{"titel": "…", "url": "https://…"}`, `{"titel": "…", "dokument": "<schluessel>"}`
   oder `{"titel": "…", "paperless_id": 512}`.
+- Ab 1.31.0 kann Claude einen nicht abgeschlossenen Befund der Rückfrage gleich abhaken (`"erledigt": "gewollt" |
+  "geaendert"` → „nichts zu tun“ bzw. „erledigt“). Die Regeln kommen mit `offene_auftraege` als `erledigt_anleitung`
+  (nur, wenn ein Auftrag `abhaken` hat) – im Schritt oben steht dafür nichts; „Für alle Rückfragen“ der
+  Arbeitsanweisung lässt `erledigt_anleitung` als Ausnahme zu.
 
 **Lauf melden** – bei `anzahl` die beantworteten Rückfragen aller Integrationen mitzählen.

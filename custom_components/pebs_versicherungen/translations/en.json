@@ -180,7 +180,8 @@
         "entfernen": "Remove",
         "gelesen": "Mark as read",
         "uebernehmen": "Apply suggestion",
-        "aufgabe": "Remember task"
+        "aufgabe": "Remember task",
+        "erledigt_zurueck": "Undo tick-off"
       }
     },
     "auftrag_wann": {
@@ -642,6 +643,10 @@
         "quellen": {
           "name": "Sources",
           "description": "List with titel and url, dokument or paperless_id."
+        },
+        "erledigt": {
+          "name": "Done",
+          "description": "From 1.31.0: tick off the finding of the question right away – “gewollt” (nothing to do) or “geaendert” (done); only for a finding that is not closed, otherwise leave out."
         }
       }
     },

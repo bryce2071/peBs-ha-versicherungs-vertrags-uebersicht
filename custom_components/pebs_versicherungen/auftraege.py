@@ -365,6 +365,10 @@ class Rueckfragen:
             return {"ok": True}
         elif aktion == "uebernehmen":
             await self._uebernehmen(a, daten.get("vorschlag"), jetzt)
+        elif aktion == "erledigt_zurueck":  # ab 1.31.0: von Claude abgehakten Befund wieder wie davor
+            erg = await self._erledigt_zurueck(a, jetzt)
+            self._geaendert()
+            return erg
         elif aktion == "aufgabe":
             fehler = rueckfragen.aufgabe_merken(a, daten.get("aufgabe_id"), daten.get("aufgabe_titel"), jetzt)
             if fehler:
@@ -498,12 +502,15 @@ class Rueckfragen:
                 await self._dokument_text(k["dokument"])
             antwort["auftraege"].append(k)
             a.update(status="laeuft", gestartet=iso(jetzt), versuche=int(a.get("versuche") or 0) + 1)
+        if any(k.get("abhaken") for k in antwort["auftraege"]):  # ab 1.31.0: Claude darf Befunde abhaken
+            antwort["erledigt_anleitung"] = rueckfragen.ERLEDIGT_ANLEITUNG
         self._geaendert()
         return antwort
 
-    @callback
-    def async_antwort_speichern(self, daten: dict[str, Any]) -> dict[str, Any]:
-        """Antwort der Claude-Aufgabe auf eine Rückfrage speichern (mit Vorschlägen und Quellen)."""
+    async def async_antwort_speichern(self, daten: dict[str, Any]) -> dict[str, Any]:
+        """Antwort der Claude-Aufgabe auf eine Rückfrage speichern (mit Vorschlägen und Quellen). Ab 1.31.0 mit
+        ``erledigt`` (gewollt → „nichts zu tun“, geaendert → „erledigt“): den Befund der Rückfrage gleich so abhaken –
+        Ergebnis in ``a["erledigt"]`` (ok, text, befund, status, frueher, zeit), „Rückgängig“ in der Karte."""
         a = self._finden(daten.get("auftrag") or daten.get("id"))
         if a is None:
             return {"ok": False, "fehler": "Unbekannte Rückfrage – die Kennung v… aus offene_auftraege nehmen."}
@@ -513,10 +520,51 @@ class Rueckfragen:
         sauber, fehler = rueckfragen.antwort_pruefen(daten, **erlaubt)
         if fehler:
             return {"ok": False, "fehler": " ".join(fehler)}
-        a.update(sauber, status="beantwortet", beantwortet=iso(dt_util.now()), gelesen=None, fehler="")
+        erledigt = sauber.pop("erledigt", "")
+        jetzt = dt_util.now()
+        a.update(sauber, status="beantwortet", beantwortet=iso(jetzt), gelesen=None, fehler="")
+        a.pop("erledigt", None)
+        if erledigt:
+            a["erledigt"] = await self._abhaken(a, erledigt, jetzt)
         self._geaendert()
         self._termin_planen()
-        return {"ok": True}
+        return {"ok": True, **({"erledigt": {k: a["erledigt"][k] for k in ("ok", "text")}} if erledigt else {})}
+
+    async def _abhaken(self, a: dict[str, Any], art: str, jetzt: dt.datetime) -> dict[str, Any]:
+        """Befund der Rückfrage abhaken (von Claude): Zustand „nichts zu tun“ bzw. „erledigt“, die Antwort davor in
+        ``frueher`` (für „Rückgängig“), die Notiz davor bleibt vorne."""
+        ab = rueckfragen.abhaken_befund(a, self.u.ergebnis or {})
+        if ab is None:
+            return {"ok": False, "zeit": iso(jetzt),
+                    "text": "Nicht abgehakt – zu dieser Rückfrage gibt es keinen offenen Befund (mehr)."}
+        alt = dict((self.u.daten.get("antworten") or {}).get(ab["befund"]) or {})
+        alt.pop("frueher", None)
+        notiz = f"Von Claude abgehakt – deine Antwort: {rueckfragen.text(a.get('text'), 300)}"
+        if alt.get("notiz"):
+            notiz = f"{alt['notiz']}\n{notiz}"
+        status = rueckfragen.ERLEDIGT_STATUS[art]
+        neu: dict[str, Any] = {"status": status, "zeit": iso(jetzt), "von": "claude", "auftrag": a["id"],
+                               "notiz": notiz[:1000]}
+        if alt:
+            neu["frueher"] = alt
+        await self.u.async_antwort_ersetzen(ab["befund"], neu)
+        return {"ok": True, "befund": ab["befund"], "status": status, "zeit": iso(jetzt),
+                "text": f"Befund „{ab['titel']}“: {rueckfragen.ANTWORT_TEXT[art]}"}
+
+    async def _erledigt_zurueck(self, a: dict[str, Any], jetzt: dt.datetime) -> dict[str, Any]:
+        """„Rückgängig“ unter der Antwort: den von Claude abgehakten Befund wieder so stellen wie davor – nur, solange er
+        noch so steht."""
+        e = a.get("erledigt") or {}
+        if not e.get("ok") or e.get("zurueck"):
+            raise ServiceValidationError("Hier ist nichts zurückzunehmen.")
+        jetzt_antwort = (self.u.daten.get("antworten") or {}).get(e.get("befund") or "") or {}
+        if (jetzt_antwort.get("von") != "claude" or jetzt_antwort.get("auftrag") != a["id"]
+                or jetzt_antwort.get("status") != e.get("status")):
+            raise ServiceValidationError("Der Befund wurde inzwischen von Hand geändert – nichts zurückgenommen.")
+        frueher = jetzt_antwort.get("frueher")
+        await self.u.async_antwort_ersetzen(e["befund"], dict(frueher) if frueher else None)
+        e["zurueck"] = iso(jetzt)
+        return {"ok": True, "text": "Der Befund steht wieder wie davor."}
 
     async def _dokument_text(self, dok: dict[str, Any]) -> None:
         """Frage zu einem Dokument: dessen Text gleich mitgeben (wie bei dokument_lesen)."""

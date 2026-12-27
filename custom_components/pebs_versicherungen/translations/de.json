@@ -180,7 +180,8 @@
         "entfernen": "Entfernen",
         "gelesen": "Als gelesen markieren",
         "uebernehmen": "Vorschlag übernehmen",
-        "aufgabe": "Aufgabe merken"
+        "aufgabe": "Aufgabe merken",
+        "erledigt_zurueck": "Abhaken zurücknehmen"
       }
     },
     "auftrag_wann": {
@@ -642,6 +643,10 @@
         "quellen": {
           "name": "Quellen",
           "description": "Liste mit titel und url, dokument oder paperless_id."
+        },
+        "erledigt": {
+          "name": "Erledigt",
+          "description": "Ab 1.31.0: den Befund der Rückfrage gleich abhaken – „gewollt“ (nichts zu tun) oder „geaendert“ (erledigt); nur bei einem nicht abgeschlossenen Befund, sonst weglassen."
         }
       }
     },

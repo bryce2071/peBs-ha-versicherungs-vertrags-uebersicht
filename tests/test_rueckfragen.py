@@ -431,3 +431,23 @@ def test_text_und_zaehler():
     liste = [_a("v1"), _a("v2", status="beantwortet"), _a("v3", status="beantwortet", gelesen="x")]
     assert rf.zaehler(liste) == {"offen": 1, "neu": 1}
     assert rf.datum_sauber("2026-02-30") is None and rf.datum_sauber("1.2.2026") == "2026-02-01"
+
+
+def test_erledigt_in_der_antwort():
+    """Ab 1.31.0: erledigt gewollt | geaendert (true = gewollt), sonst Fehler; leer/false = nichts abhaken."""
+    erlaubt = rf.erlaubte(ERGEBNIS, {})
+    for roh, soll in ((True, "gewollt"), ("geaendert", "geaendert"), (" Gewollt ", "gewollt")):
+        sauber, fehler = rf.antwort_pruefen({"antwort": "Gut.", "erledigt": roh}, **erlaubt)
+        assert not fehler and sauber["erledigt"] == soll
+    for roh in (None, False, "", "false"):
+        sauber, fehler = rf.antwort_pruefen({"antwort": "Gut.", "erledigt": roh}, **erlaubt)
+        assert not fehler and "erledigt" not in sauber
+    assert rf.antwort_pruefen({"antwort": "Gut.", "erledigt": "notiz"}, **erlaubt)[1]
+    a = {"bezug": {"art": "befund", "id": BEFUND["id"]}}
+    assert rf.abhaken_befund(a, ERGEBNIS) == {"befund": BEFUND["id"], "titel": BEFUND["titel"]}
+    assert rf.abhaken_befund({"bezug": {"art": "vertrag", "id": "v_kfz1"}}, ERGEBNIS) is None
+    zu = copy.deepcopy(ERGEBNIS)
+    zu["pruefung"]["befunde"][0]["antwort"] = {"status": "erledigt", "zu": True, "offen": False}
+    assert rf.abhaken_befund(a, zu) is None
+    k = rf.frage_kontext({"id": "v1", "text": "?", **a}, ERGEBNIS, [])
+    assert k["abhaken"]["erledigt"] == ["gewollt", "geaendert"]

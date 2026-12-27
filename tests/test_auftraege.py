@@ -40,6 +40,24 @@ class Uebersicht:
     async def async_beantworten(self, befund_id, antwort, notiz):
         self.aufrufe.append(("beantworten", befund_id, antwort, notiz))
 
+    async def async_antwort_ersetzen(self, befund_id, neu):
+        """Wie koordinator.async_antwort_ersetzen (ab 1.31.0): Antwort ersetzen, Stand am Befund wie pruefung.py."""
+        from custom_components.pebs_versicherungen import hinweise
+
+        self.aufrufe.append(("ersetzen", befund_id, dict(neu) if neu else None))
+        antworten = self.daten.setdefault("antworten", {})
+        if neu is None:
+            antworten.pop(befund_id, None)
+        else:
+            antworten[befund_id] = neu
+        for b in self.ergebnis["pruefung"]["befunde"]:
+            st = hinweise.stand(antworten.get(b["id"]), "2026-12-07")
+            if b["id"] in antworten:
+                b["antwort"] = st
+            else:
+                b.pop("antwort", None)
+            b["offen"] = st["offen"]
+
     async def async_vertrag_speichern(self, vid, felder):
         self.aufrufe.append(("vertrag", vid, felder))
 
@@ -283,9 +301,9 @@ def test_abholen_antworten_uebernehmen():
         assert [v["id"] for v in f["vertraege"]] == ["v_kfz1", "v_kfz2"]
         assert geholt["haushalt"]["personen"] == ["Max", "Erika"] and len(geholt["befunde"]) == 2
         assert (await r.async_offene({}))["anzahl_offen"] == 0  # „in Arbeit“
-        assert not r.async_antwort_speichern({"auftrag": kennung})["ok"]  # antwort fehlt
-        assert not r.async_antwort_speichern({"auftrag": "v0000"})["ok"]
-        erg = r.async_antwort_speichern({
+        assert not (await r.async_antwort_speichern({"auftrag": kennung}))["ok"]  # antwort fehlt
+        assert not (await r.async_antwort_speichern({"auftrag": "v0000"}))["ok"]
+        erg = await r.async_antwort_speichern({
             "auftrag": kennung, "antwort": "Ja, beide werden abgebucht.",
             "vorschlaege": [{"art": "befund", "befund": BEFUND["id"], "antwort": "notiz", "notiz": "beide abgebucht"},
                             {"art": "vertrag", "vertrag": "v_kfz1", "felder": {"status": "gekuendigt",
@@ -355,7 +373,7 @@ def test_abbrechen_gelesen_und_liegengebliebene():
         eins, zwei = u.daten["auftraege"]
         await r.async_auftrag({"aktion": "abbrechen", "auftrag": eins["id"]})
         assert eins["status"] == "abgebrochen"
-        assert not r.async_antwort_speichern({"auftrag": eins["id"], "antwort": "zu spät"})["ok"]
+        assert not (await r.async_antwort_speichern({"auftrag": eins["id"], "antwort": "zu spät"}))["ok"]
         await r.async_offene({})
         assert zwei["status"] == "laeuft" and zwei["versuche"] == 1
         await hass.zeit_vor(minutes=61)
@@ -457,5 +475,61 @@ def test_start_ueber_claude_starten_des_assistenten():
         assert len(bitten) == 2 and u.daten["auftraege"][2]["starts"] == 0 and not u.daten["sofort"].get("fehler")
         assert starts == []
         r.async_stop()
+
+    laufen(ablauf())
+
+
+def test_claude_hakt_befund_ab():
+    """Ab 1.31.0: Feld erledigt in auftrag_speichern – Claude hakt den nicht abgeschlossenen Befund der Rückfrage ab
+    (gewollt → „nichts zu tun“, geaendert → „erledigt“), eine Notiz von davor bleibt; „Rückgängig“ stellt ihn wie davor,
+    nur solange er so steht. Befunde zur Zahlung hakt Claude nicht ab."""
+    async def ablauf():
+        hass, u, r, starts = _aufbau(token=False)
+        davor = {"status": "zu_pruefen", "notiz": "Kfz2 ist der Zweitwagen", "zeit": "2026-12-01T10:00:00",
+                 "von": "hand"}
+        await u.async_antwort_ersetzen(BEFUND["id"], dict(davor))
+        await r.async_auftrag({"befund_id": BEFUND["id"], "text": "Passt so, beide brauche ich."})
+        kennung = u.daten["auftraege"][-1]["id"]
+        geholt = await r.async_offene({})
+        f = geholt["auftraege"][0]
+        assert f["abhaken"] == {"was": f"Befund „{BEFUND['titel']}“", "erledigt": ["gewollt", "geaendert"]}
+        assert geholt["erledigt_anleitung"] == rueckfragen.ERLEDIGT_ANLEITUNG
+        assert not (await r.async_antwort_speichern({"auftrag": kennung, "antwort": "x", "erledigt": "weg"}))["ok"]
+        erg = await r.async_antwort_speichern({"auftrag": kennung, "antwort": "Alles klar – dann passt das so.",
+                                               "erledigt": True})
+        assert erg == {"ok": True, "erledigt": {"ok": True,
+                                                "text": f"Befund „{BEFUND['titel']}“: Ist so gewollt (nichts zu tun)"}}
+        neu = u.daten["antworten"][BEFUND["id"]]
+        assert (neu["status"], neu["von"], neu["auftrag"]) == ("hat_sich_erledigt", "claude", kennung)
+        assert neu["notiz"] == "Kfz2 ist der Zweitwagen\nVon Claude abgehakt – deine Antwort: Passt so, beide brauche ich."
+        assert neu["frueher"] == davor and BEFUND["id"] in u.daten["antworten"]
+        a = u.daten["auftraege"][-1]
+        assert a["erledigt"]["ok"] and a["status"] == "beantwortet"
+        # Rückgängig: „zu prüfen“ mit Notiz steht wieder da; zweimal geht nicht
+        assert (await r.async_auftrag({"aktion": "erledigt_zurueck", "auftrag": kennung}))["ok"]
+        assert u.daten["antworten"][BEFUND["id"]] == davor and a["erledigt"]["zurueck"]
+        with pytest.raises(ServiceValidationError):
+            await r.async_auftrag({"aktion": "erledigt_zurueck", "auftrag": kennung})
+        # noch einmal (geaendert → erledigt), dann von Hand geändert → nichts zurücknehmen
+        await r.async_auftrag({"befund_id": BEFUND["id"], "text": "Hab den zweiten schon geändert."})
+        zweite = u.daten["auftraege"][-1]["id"]
+        await r.async_offene({})
+        await r.async_antwort_speichern({"auftrag": zweite, "antwort": "Gut.", "erledigt": "geaendert"})
+        assert u.daten["antworten"][BEFUND["id"]]["status"] == "erledigt"
+        await u.async_antwort_ersetzen(BEFUND["id"], {"status": "abgelehnt", "zeit": "2026-12-07T18:00:00",
+                                                      "von": "hand"})
+        with pytest.raises(ServiceValidationError):
+            await r.async_auftrag({"aktion": "erledigt_zurueck", "auftrag": zweite})
+        # abgeschlossener Befund bzw. Befund zur Zahlung: nichts abzuhaken, die Antwort zählt trotzdem
+        await r.async_auftrag({"befund_id": BEFUND["id"], "text": "Und jetzt?"})
+        dritte = u.daten["auftraege"][-1]["id"]
+        geholt = await r.async_offene({})
+        assert "abhaken" not in geholt["auftraege"][0] and "erledigt_anleitung" not in geholt
+        erg = await r.async_antwort_speichern({"auftrag": dritte, "antwort": "Ist schon erledigt.", "erledigt": True})
+        assert erg["ok"] and not erg["erledigt"]["ok"]
+        zahlung = {"id": "zahlung:v_rs", "regel": "zahlung", "titel": "Zahlung fehlt", "schwere": "hoch",
+                   "vertraege": ["v_rs"], "offen": True}
+        u.ergebnis["pruefung"]["befunde"].append(zahlung)
+        assert rueckfragen.abhaken_befund({"bezug": {"art": "befund", "id": "zahlung:v_rs"}}, u.ergebnis) is None
 
     laufen(ablauf())

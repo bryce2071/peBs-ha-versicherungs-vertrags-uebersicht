@@ -220,7 +220,9 @@ Claude stellen – zu `befund_id`, `vertrag_id`, `dokument`, `wissen`, `thema` o
 Vorschlag übernehmen, daraus angelegte Aufgabe merken). Für die Claude-Aufgabe: `offene_auftraege` (fällige
 Rückfragen mit Befund, Verträgen, Dokument samt Text bzw. Wissen-Eintrag und früheren Antworten; mit `nur_anzahl` nur
 die Zahl), `dokument_lesen` (Text eines
-Vertragsdokuments, nur lesen), `auftrag_speichern` (Antwort mit Vorschlägen und Quellen).
+Vertragsdokuments, nur lesen), `auftrag_speichern` (Antwort mit Vorschlägen und Quellen; ab 1.31.0 mit `erledigt`
+– `gewollt` (nichts zu tun) oder `geaendert` (erledigt) – hakt Claude den Befund der Rückfrage gleich selbst ab,
+„Rückgängig“ in der Karte über `auftrag` mit `aktion: erledigt_zurueck`).
 
 ## Datenschutz
 

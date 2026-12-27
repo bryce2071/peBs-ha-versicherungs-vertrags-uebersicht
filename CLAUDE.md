@@ -165,3 +165,24 @@
   die erste, und unter Claudes Antworten stand „Antwort zurücksetzen“ statt Kopieren, Teilen, Als Aufgabe. Ab 1.26.0
   heißt die für Befunde `_befundAntwortKnoepfe`; `tests/test_paket.py::test_karte_ohne_doppelte_methoden` prüft jede
   Klasse der Karte auf doppelte Namen.
+
+## Claude hakt Befunde ab (ab 1.31.0, eigene Rückfragen)
+
+- Wunsch des Nutzers (20./27.12.2026): Rückfragen und Einträge in anderen Bereichen soll Claude selbst als erledigt
+  markieren, nicht er. Hier ohne `eintrag_erledigt` (die Rückfragen laufen nicht über den peBs Assistenten): Claude
+  speichert mit `auftrag_speichern` zusätzlich `"erledigt": "gewollt" | "geaendert"` (true = gewollt;
+  `rueckfragen.antwort_pruefen`) – Zustand „nichts zu tun“ bzw. „erledigt“ (`ERLEDIGT_STATUS`, wie `hinweise.ALIAS`).
+- Wann: `rueckfragen.abhaken_befund` – Rückfrage zu einem nicht abgeschlossenen Befund (`antwort.zu` false, auch „zu
+  prüfen“ oder „später“), nicht `ABHAKEN_NICHT` (zahlung, ohne_vertrag – dort ändert die Antwort mehr, nur
+  Vorschläge). `frage_kontext` gibt dann `abhaken` (was, erledigt), `async_offene` die Regeln `ERLEDIGT_ANLEITUNG` als
+  `erledigt_anleitung` (Arbeitsanweisung des Assistenten: „Für alle Rückfragen“ lässt `erledigt_anleitung` zu).
+- `auftraege.async_antwort_speichern` ist seit 1.31.0 async: erst die Antwort prüfen und speichern, dann `_abhaken` →
+  `koordinator.async_antwort_ersetzen(befund, {status, zeit, von: "claude", auftrag, notiz, frueher})` – Notiz „Von
+  Claude abgehakt – deine Antwort: …“ (eine Notiz davor bleibt vorne), `frueher` = die Antwort davor. Ergebnis in
+  `a["erledigt"]` (ok, text, befund, status, zeit), an Claude nur ok/text; ohne offenen Befund zählt die Antwort
+  trotzdem. `hinweise.py` bleibt unverändert; die Marke „· von Claude“ zeigt die Karte schon seit 1.30.0 (`s.von`).
+- „Rückgängig“: Dienst `auftrag` mit `aktion: erledigt_zurueck` (`_erledigt_zurueck`) – nur, solange die Antwort noch
+  von claude, derselbe auftrag und derselbe Zustand ist; dann steht `frueher` wieder da (ohne: Antwort weg). Beides meldet
+  über `async_antwort_ersetzen` wie eine eigene Antwort an die Zentrale.
+- Karte: `_erledigtHtml` unter der Antwort (Aktion `erledigt-zurueck`), Zeile „Von Claude abgehakt: …“ im geteilten
+  Text, Hilfe „Claude hakt mit ab (neu in 1.31)“. Tests: `test_claude_hakt_befund_ab`, `test_erledigt_in_der_antwort`.

@@ -392,6 +392,7 @@ auftrag:
             - gelesen
             - uebernehmen
             - aufgabe
+            - erledigt_zurueck
     befund_id:
       example: "doppelt_kfz:XY-AB 123"
       selector:
@@ -498,6 +499,10 @@ auftrag_speichern:
     quellen:
       selector:
         object:
+    erledigt:
+      example: gewollt
+      selector:
+        text:
 
 dokument_lesen:
   fields:

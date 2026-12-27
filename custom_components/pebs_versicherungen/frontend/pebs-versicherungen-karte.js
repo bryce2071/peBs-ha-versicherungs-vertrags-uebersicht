@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.30.0";
+const VERSION = "1.31.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -2581,6 +2581,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "Die Integration liest nur – Paperless, Drive und Mails schreibgeschützt – und speichert keine Zugangsdaten. „Aktualisieren“ holt die Dokumente neu und prüft alles.",
       "<b>Ordner in Synology Drive (neu in 1.21):</b> Welche Ordner gelesen werden, sagt peBs Ordnerstruktur – Versicherungen, Finanzen, Steuern, Verträge und Rente aus ihrer angelegten Struktur, in allen Bereichen (z. B. „Meine Dateien“ und ein gemeinsamer Ordner). Hat ein Bereich noch keine Struktur (etwa ein gemeinsamer Ordner vor dem Aufräumen), nennt peBs Ordnerstruktur dort die vorhandenen Ordner, die zu diesen Themen passen; Ordner mit unklarem Inhalt bleiben außen vor. Benennst oder verschiebst du dort einen Ordner der Struktur, liest diese Integration von selbst den neuen. Eigene Ordner aus den Einstellungen kommen dazu; ohne peBs Ordnerstruktur sucht sie wie bisher selbst nach passenden Namen. Unter „Dokumente“ steht bei jedem Ordner, woher er kommt – und welche eingetragenen Ordner es nicht mehr gibt.",
       "Rückfragen an Claude beantwortet die geplante Claude-Aufgabe des peBs Assistenten, nur lesend. Fragen kannst du zu einem Befund, einem Vertrag, einem Dokument (Claude liest es dafür), einem Eintrag unter „Wissen“, einer Frist, einer Aufgabe für die Steuererklärung, zu den Freistellungsaufträgen, allen Dokumenten, dem Wissen, allen Fristen, der Steuererklärung oder allgemein. Vorschläge aus der Antwort übernimmst du mit einem Tipp.",
+      "<b>Claude hakt mit ab (neu in 1.31):</b> Fragst du Claude zu einem Befund, der noch nicht abgeschlossen ist, und schreibst, dass er für dich in Ordnung ist („passt so“, „ist ok“) oder dass du es schon geändert hast, hakt Claude den Befund selbst ab – „nichts zu tun“ bzw. „erledigt“. Unter der Antwort steht „Von Claude abgehakt: …“ mit „Rückgängig“ (dann steht der Befund wieder wie davor); am Befund steht deine Antwort als Notiz. Befunde zur Zahlung und „Bezahlt, aber kein Vertrag“ hakt Claude nicht ab, Verträge ändert Claude nie – das bleiben Vorschläge zum Übernehmen.",
       "<b>Claude antworten (neu in 1.26):</b> Unter der letzten Antwort von Claude zu einem Befund, Vertrag, Dokument oder Thema steht <b>Antworten</b>. Das Feld öffnet sich genau dort – auch oben im Kasten „Rückfragen an Claude“ –, ohne irgendwo anders hinzuspringen. Deine Antwort geht als neue Rückfrage zum selben Thema, und Claude sieht dabei die Frage und seine Antwort davor.",
       "<b>Weitergeben:</b> Unter jeder Einschätzung – jedem Befund, jedem Prüfpunkt und jeder Möglichkeit bei den Freistellungsaufträgen, jeder Steuer-Aufgabe, den Eckdaten eines aufgeklappten Vertrags, der Krypto-Steuerlage, jedem Dokument (Titel, Datum, Verträge, Link), jedem Eintrag unter „Wissen“ (Text mit Quelle) und jeder Frist (als Aufgabe gleich mit ihrem Datum) – und unter jeder Antwort von Claude stehen <b>Kopieren</b>, <b>Teilen</b> (an eine App, z. B. WhatsApp oder E-Mail) und <b>Als Aufgabe</b> (in peBs Familienaufgaben). Einzelheiten unter „So funktioniert's“ im Tab Prüfung.",
       "<b>Versicherte Personen:</b> Aufgeklappt steht über den Tarifen, wer versichert ist – mit Geburtsdatum und Alter, den eigenen Tarifen (bei Kranken- und Pflegezusatz aus dem Nachtrag der jeweiligen Person) und wer Versicherungsnehmer ist, dazu das Dokument mit Datum. Erkannt wird „Versicherte Person: …“ in Police, Nachtrag oder Beitragsrechnung; Personen aus Home Assistant werden über den Vornamen verknüpft (mit ihrem Bild). Stimmt etwas nicht, unter „Angaben korrigieren“ die Personen ändern.",
@@ -2858,12 +2859,12 @@ class PebsVersicherungenKarte extends HTMLElement {
       navigieren(this._faLink(el.dataset.id));
       return undefined;
     }
-    if (["auftrag-abbrechen", "auftrag-entfernen", "uebernehmen"].includes(a)) {
-      const aktion = { "auftrag-abbrechen": "abbrechen", "auftrag-entfernen": "entfernen", uebernehmen: "uebernehmen" }[a];
+    if (["auftrag-abbrechen", "auftrag-entfernen", "uebernehmen", "erledigt-zurueck"].includes(a)) {
+      const aktion = { "auftrag-abbrechen": "abbrechen", "auftrag-entfernen": "entfernen", uebernehmen: "uebernehmen", "erledigt-zurueck": "erledigt_zurueck" }[a];
       const daten = { aktion, auftrag: el.dataset.auftrag };
       if (a === "uebernehmen") daten.vorschlag = Number(el.dataset.nr);
       el.disabled = true;
-      if (await this._dienst("auftrag", daten)) this._meldung({ abbrechen: "Abgebrochen.", entfernen: "Entfernt.", uebernehmen: "Übernommen." }[aktion]);
+      if (await this._dienst("auftrag", daten)) this._meldung({ abbrechen: "Abgebrochen.", entfernen: "Entfernt.", uebernehmen: "Übernommen.", erledigt_zurueck: "Der Befund steht wieder wie davor." }[aktion]);
       return true;
     }
     return undefined;
@@ -3050,7 +3051,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       const quellen = (x.quellen || []).map((q) => this._quelleLink(q)).join(" · ");
       const vorschlaege = (x.vorschlaege || []).map((v, i) => `<div class="vorschlag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon><div><div>${esc(v.text)}</div>${v.uebernommen ? `<div class="klein gruen">übernommen ${esc(zeitText(v.uebernommen))}</div>` : `<button class="knopf" data-aktion="uebernehmen" data-auftrag="${esc(x.id)}" data-nr="${i}"><ha-icon icon="mdi:check"></ha-icon><span>Übernehmen</span></button>`}</div></div>`).join("");
       const aufgaben = (x.aufgaben || []).map((t) => `<div class="klein a-aufgabe"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><span>Als Aufgabe angelegt: <a href="${esc(this._faLink(t.id))}" data-aktion="aufgabe-oeffnen" data-id="${esc(t.id)}" title="In peBs Familienaufgaben öffnen">${esc(t.titel || "öffnen")}</a></span></div>`).join("");
-      html += `<div class="a-antwort"><ha-icon icon="mdi:robot-outline"></ha-icon><div><div class="antwort-text">${mehrzeilig(x.antwort)}</div>${quellen ? `<div class="quellen">Quellen: ${quellen}</div>` : ""}${vorschlaege}${aufgaben}</div></div>`;
+      html += `<div class="a-antwort"><ha-icon icon="mdi:robot-outline"></ha-icon><div><div class="antwort-text">${mehrzeilig(x.antwort)}</div>${quellen ? `<div class="quellen">Quellen: ${quellen}</div>` : ""}${this._erledigtHtml(x)}${vorschlaege}${aufgaben}</div></div>`;
     }
     // dieselbe Rückfrage kann oben im Kasten und beim Vertrag, Dokument … stehen: das Feld nur dort, wo getippt wurde
     const platz = mitBezug ? "oben" : this._tab || "liste";
@@ -3061,6 +3062,15 @@ class PebsVersicherungenKarte extends HTMLElement {
     const weitergeben = antworten + (x.antwort ? this._antwortKnoepfe(x) : "");
     html += `<div class="knoepfe klein">${weitergeben}<button class="knopf flach ${offen ? "" : "rot"}${weitergeben ? " rechts" : ""}" data-aktion="${offen ? "auftrag-abbrechen" : "auftrag-entfernen"}" data-auftrag="${esc(x.id)}">${offen ? "Abbrechen" : "Entfernen"}</button></div>${antworten && auf ? this._antwortFormHtml(x, platz) : ""}</div>`;
     return html;
+  }
+
+  // ab 1.31: Claude hat den Befund der Rückfrage abgehakt (Feld erledigt) – mit „Rückgängig“, solange es so steht
+  _erledigtHtml(x) {
+    const e = x.erledigt;
+    if (!e) return "";
+    if (!e.ok) return `<div class="klein a-aufgabe"><ha-icon icon="mdi:information-outline"></ha-icon><span>${esc(e.text || "Nicht abgehakt.")}</span></div>`;
+    if (e.zurueck) return `<div class="klein a-aufgabe"><ha-icon icon="mdi:undo"></ha-icon><span>Abhaken zurückgenommen ${esc(zeitText(e.zurueck))} – ${esc(e.text)}</span></div>`;
+    return `<div class="klein a-aufgabe"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Von Claude abgehakt: ${esc(e.text)}</span><button class="knopf flach" data-aktion="erledigt-zurueck" data-auftrag="${esc(x.id)}" title="Den Befund wieder so stellen wie davor">Rückgängig</button></div>`;
   }
 
   // „Antworten“ nur unter der letzten Rückfrage zum selben Bezug, wenn sie beantwortet ist – kommt danach schon eine
@@ -3143,6 +3153,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     if (notiz && w.frist) z.push(...this._fristZeilen(w.frist).slice(1));
     z.push("", `Frage${notiz && x.erstellt ? ` (${datumUhr(x.erstellt)})` : ""}:`, x.text || "");
     z.push("", `Antwort von Claude${x.beantwortet ? ` (${datumUhr(x.beantwortet)})` : ""}:`, x.antwort || "");
+    if (x.erledigt?.ok && !x.erledigt.zurueck) z.push("", `Von Claude abgehakt: ${x.erledigt.text}`);
     if (notiz) for (const v of x.vorschlaege || []) z.push("", `Vorschlag${v.uebernommen ? " (übernommen)" : ""}: ${v.text}`);
     const quellen = this._quellenText(x);
     if (quellen.length) z.push("", "Quellen:", ...quellen.map((q) => `• ${q}`));
