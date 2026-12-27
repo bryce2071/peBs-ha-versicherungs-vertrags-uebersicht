@@ -32,6 +32,9 @@
   `beurteilen` läuft in `vertraege.zusammenfuehren` vor `_abgeleitet`, `texte` nach dem Benennen. Wunsch des Nutzers:
   bei Verträgen immer auch prüfen, wie lange es keine Zahlung mehr gab – auch Claude bekommt das mit
   (`rueckfragen.ZAHLUNGEN_PRUEFEN` in `offene_auftraege`).
+  Nach einem Neustart fehlt der Finanzguru-Export bis zum ersten Abruf (ab 1.23.1): Solange `konto_laedt` gilt
+  (`not status["letzter_abruf"]`), läuft `zusammenfuehren` mit `zahlungen_pruefen=False` (kein Urteil, kein
+  Statuswechsel), `_historie` erledigt keine `zahlung:`-Befunde, und die Karte zeigt beim Vertrag einen Lade-Hinweis.
 - Sparten ab 1.28.1 (`vertraege._vertrag_bauen`): Ist die häufigste Sparte eine Vorsorge (bAV, Lebensversicherung …),
   zählen nur Vorsorge und Existenz (z. B. BU) – „Kfz“ oder „Rechtsschutz“ stehen in solchen Schreiben nur am Rand. Sonst
   steht „kfz“ wie bisher vorne. Nicht bei Teilen mit Beitrag und nicht bei Sparten aus der Übersicht.
