@@ -13,7 +13,10 @@ Kontoauszüge – dieselbe Beitragserhöhung wird so an beiden Stellen gemeinsam
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
+
+from . import hinweise
 
 QUELLE_NAME = "peBs Versicherungen & Verträge"
 KARTE = "custom:pebs-versicherungen-karte"
@@ -69,14 +72,13 @@ def befund_bezuege(b: dict[str, Any], je_id: dict[str, dict[str, Any]]) -> list[
     return aus[:60]
 
 
-def status(b: dict[str, Any]) -> str:
-    """offen | erledigt | ignoriert – „Ist so gewollt“ und „Habe ich geändert“ gelten als erledigt; aus der Zentrale
-    gesetzte Antworten behalten deren Stand (z. B. ignoriert)."""
+def status(b: dict[str, Any], heute: str | None = None) -> str:
+    """offen | erledigt | ignoriert | spaeter – ab 1.30.0 aus den Zuständen von „Zu tun“ (nichts zu tun – früher „Ist so
+    gewollt“ – und erledigt → erledigt, nein – mache ich nicht und ignoriert → ignoriert); aus der Zentrale gesetzte
+    Antworten behalten deren Stand. ``antwort`` darf die gespeicherte Antwort oder ihr Stand sein."""
     a = b.get("antwort") or {}
-    if not a or a.get("art") == "notiz":
-        return "offen"
-    v = a.get("verbund") or {}
-    return v.get("status") if v.get("status") in ("erledigt", "ignoriert") else "erledigt"
+    st = a["status"] if "zu" in a and "offen" in a else hinweise.stand(a, heute or date.today().isoformat())["status"]
+    return hinweise.VERBUND.get(st, "offen")
 
 
 def eintraege(befunde: list[dict[str, Any]], je_id: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:

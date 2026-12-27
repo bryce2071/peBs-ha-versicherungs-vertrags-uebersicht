@@ -110,8 +110,9 @@ estimated saving. German user interface. Not financial, tax or insurance advice.
   Anpassungsfaktor, Kfz-Index und Inflation, Sonderkündigungsrecht mit Frist, Ratenzuschlag bei unterjähriger
   Zahlung, Wohnfläche im Vertrag zu klein, Elementarschutz, fehlende Haftpflicht/BU/Risikoleben, Unfall mit
   Beitragsrückgewähr (garantierte Leistung gegen Einzahlungen), Fondspolicen (Kosten, Policendarlehen), Bausparen,
-  Betriebsrente (Arbeitgeberzuschuss), Krypto-Gebühren. Jeder Befund lässt sich beantworten („ist so gewollt“,
-  „habe ich geändert“, Notiz) und bleibt im Verlauf.
+  Betriebsrente (Arbeitgeberzuschuss), Krypto-Gebühren. Jeder Befund lässt sich abhaken wie „Zu tun“ im peBs
+  Assistenten (ab 1.30.0: offen, zu prüfen, zu klären, wartet auf Antwort, später … bis zu einem Tag, erledigt, nichts zu tun –
+  früher „ist so gewollt“ –, nein – mache ich nicht, ignoriert; mit „Rückgängig“ und Notiz) und bleibt im Verlauf.
 - **Rückfrage an Claude:** Zu jedem Befund, zu jedem Vertrag (im Vertrag unter „Verträge“), zu jedem Dokument
   (Tab „Dokumente“ – Claude bekommt dessen Text), zu jeder Anlageform im Tab „Wissen“ (mit der Übersicht der
   Verträge), zu jeder Frist (Tab „Fristen“ – mit dem Vertrag bzw. den Zahlen zu Steuer und Krypto), zu jeder Aufgabe

@@ -82,15 +82,37 @@
 - Zentrale im peBs Assistenten (ab 1.69.0, Beschreibung dort in `docs/verbund.md`). `verbund.py` (ohne HA):
   Bezüge je Befund aus seinen Verträgen (`vertragsnr:` nur Buchstaben/Ziffern groß, `paperless:` der Dokumente,
   schwach `haendler:` Versicherer), Thema = Regel, außer `preis` → `preiserhoehung` (wie „Teurer: …“ in peBs
-  Kontoauszüge – dieselbe Beitragserhöhung wird gemeinsam erledigt), Stand (`gewollt`/`geaendert` = erledigt, Notiz =
-  offen, aus der Zentrale gesetzt mit `antwort.verbund`), `suchen` (Verträge zu `vertragsnr:`/`paperless:`).
+  Kontoauszüge – dieselbe Beitragserhöhung wird gemeinsam erledigt), Stand (ab 1.30.0 aus den Zuständen von „Zu tun“, siehe unten; aus der Zentrale gesetzt mit `antwort.verbund`), `suchen` (Verträge zu `vertragsnr:`/`paperless:`).
   Koordinator: `b["bezuege"]` nach `pruefung.pruefen`, Dienste `verbund_eintraege`, `verbund_status`
-  (`async_verbund_status`: erledigt/ignoriert → Antwort `gewollt` mit `verbund`; offen nimmt nur zurück, was die
+  (`async_verbund_status`: erledigt/ignoriert → Antwort mit diesem Zustand und `verbund`; offen nimmt nur zurück, was die
   Zentrale gesetzt hat), `verbund_suchen`; eigene Antworten meldet `_verbund_melden` an `pebs_assistent.verbund_status`,
   nach jeder Auswertung Ereignis `pebs_verbund_geaendert`. Karte: gemeinsamer Baustein `PebsVerbund` (gleich in allen
   peBs-Karten, nach „Weitergeben“) unter jedem Befund (`_verbundBefund`) und im aufgeklappten Vertrag
   (`_vertragBezuege`), Marke „Erledigt in … am …“, Sprung `?pebs_befund=<id>` / `?pebs_vertrag=<id>`
   (`_sprungLesen`, `_sprungAusfuehren` – wartet auf die Daten). Test: `tests/test_verbund.py`.
+
+## Befunde abhaken wie „Zu tun“ (ab 1.30.0)
+
+- Wunsch des Nutzers (20./27.12.2026): Hinweise in allen peBs-Integrationen im gleichen Stil und mit denselben Antworten
+  wie „Zu tun“ im peBs Assistenten (Vorlage peBs Krankenkassenleistungen 1.14.0, gleich in peBs Kontoauszüge 1.47.0
+  und Strom & Wasser 1.26.0).
+- `hinweise.py` (ohne HA, wie in peBs Kontoauszüge; hier zusätzlich `ALIAS`/`ALT` für `gewollt` → `hat_sich_erledigt`
+  „nichts zu tun“ und `geaendert` → `erledigt`; eine alte Antwort aus der Zentrale behält deren Stand): Zustände,
+  `antwort_neu` („spaeter“ = status offen + Tag, ohne Tag 30 Tage), `stand`, `VERBUND`, `text`, `umstellen`/`neu_lesen`
+  (Antworten bis 1.29: {art gewollt|geaendert|notiz}, `async_laden` stellt um).
+- `pruefung.pruefen`: `b["antwort"]` = Stand (nur wenn beantwortet), `b["offen"]` = stand.offen. `verbund.status(b, heute)`
+  aus gespeicherter Antwort oder Stand. `zahlungen.beurteilen`: „Läuft noch“ = erledigt oder nichts zu tun am Befund
+  `zahlung:<id>:<letzte>`. Dienst `befund_beantworten` (Schema `const.ANTWORTEN` mit den alten Werten, Feld `spaeter`)
+  → `koordinator.async_beantworten` (Antwort ok, status, spaeter, text, vorher). Vorschläge von Claude in den Rückfragen
+  bleiben `gewollt`/`geaendert`/`notiz` (`rueckfragen.BEFUND_ANTWORTEN`) – die Anweisung der Claude-Aufgabe muss nicht
+  geändert werden.
+- Karte: Konstanten wie in den anderen peBs-Karten mit Hinweisen (`AUFGABE_STATUS` … `statusWahl`); `_hHaken` (Kreis in
+  `.b-kopf`), `_befundStand` (Chips, `select.st-wahl[data-hinweis]`, Notiz), `_befundAntwortKnoepfe` (nur noch Knöpfe
+  mit eigener Wirkung, nur an nicht abgeschlossenen: „Dokument hochladen“/„Nicht aufnehmen“, „Läuft noch“/„Ist
+  beendet“ – „Nicht aufnehmen“ und „Läuft noch“ über `h-setzen` = nichts zu tun mit Notiz), `_hSpaeterHtml`,
+  `_hBereichHtml` „Zurückgestellt“/„Erledigt“ im Tab Prüfung (`pr-…`) und bei den Freistellungsaufträgen (`fsa-…`),
+  Aktionen `h-…` in `_hAktion`, `_hAntwort` (callWS, Rückgängig), `_meldung(text, aktion)`/`_meldungInhalt`. Hilfe:
+  „Wichtig zu wissen“ und Tab Prüfung. Test: `tests/test_hinweise_status.py`.
 
 ## Zeitgeber erst nach dem Start (ab 1.26.2, gemeinsamer Baustein)
 

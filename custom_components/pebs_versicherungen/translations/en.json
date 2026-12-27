@@ -150,10 +150,19 @@
     },
     "antwort": {
       "options": {
-        "gewollt": "Intended",
-        "geaendert": "I changed it",
+        "offen": "open",
+        "zu_pruefen": "to check",
+        "zu_klaeren": "to clarify",
+        "wartet": "waiting for answer",
+        "spaeter": "later (with a day)",
+        "erledigt": "done",
+        "hat_sich_erledigt": "nothing to do",
+        "abgelehnt": "no – won't do",
+        "ignoriert": "ignored",
         "notiz": "Note only",
-        "zuruecksetzen": "Reset answer"
+        "gewollt": "Intended (= nothing to do)",
+        "geaendert": "I changed it (= done)",
+        "zuruecksetzen": "Reset answer (= open)"
       }
     },
     "krypto_art": {
@@ -366,7 +375,7 @@
     },
     "befund_beantworten": {
       "name": "Answer finding",
-      "description": "Answer to a finding: intended, changed, note only or reset. Answered findings no longer count as open.",
+      "description": "Set the state of a finding – like “To do” in peBs Assistent (open, to check, to clarify, waiting for answer, later with a day, done, nothing to do, no – won't do, ignored) – or save a note. Only open findings count.",
       "fields": {
         "befund_id": {
           "name": "Befund",
@@ -374,11 +383,15 @@
         },
         "antwort": {
           "name": "Antwort",
-          "description": "gewollt, geaendert, notiz oder zuruecksetzen."
+          "description": "offen, zu_pruefen, zu_klaeren, wartet, spaeter, erledigt, hat_sich_erledigt (nothing to do), abgelehnt, ignoriert or notiz; gewollt, geaendert and zuruecksetzen still work."
         },
         "notiz": {
           "name": "Notiz",
           "description": "Begründung oder Erinnerung."
+        },
+        "spaeter": {
+          "name": "Later until",
+          "description": "Day from which the finding is shown again (with “spaeter”; without a day 30 days)."
         }
       }
     },

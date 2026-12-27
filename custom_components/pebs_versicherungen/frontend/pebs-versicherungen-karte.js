@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.29.0";
+const VERSION = "1.30.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -33,6 +33,28 @@ const FARBEN = {
 const STATUS_FARBE = { hoch: "#dc3c3d", mittel: "#f18a59", info: "#8a8a8a", gut: "#0aac23" };
 const SCHWERE_TEXT = { hoch: "Wichtig", mittel: "Prüfen", info: "Hinweis" };
 const SCHWERE_ICON = { hoch: "mdi:alert-circle", mittel: "mdi:alert", info: "mdi:information-outline" };
+// Befunde abhaken (ab 1.30.0) – dieselben Zustände wie „Zu tun“ im peBs Assistenten, gleich in den peBs-Karten mit
+// Hinweisen. Abgeschlossen sind erledigt und die drei ohne Tun (nichts zu tun, nein – mache ich nicht, ignoriert);
+// „später“ stellt einen Befund bis zu einem Tag zurück.
+const AUFGABE_STATUS = [["offen", "offen"], ["zu_pruefen", "zu prüfen"], ["zu_klaeren", "zu klären"], ["wartet", "wartet auf Antwort"], ["erledigt", "erledigt"], ["hat_sich_erledigt", "nichts zu tun"], ["abgelehnt", "nein – mache ich nicht"], ["ignoriert", "ignoriert"]];
+const STATUS_NAME = { ...Object.fromEntries(AUFGABE_STATUS), spaeter: "später" };
+const STATUS_ABSCHLUSS = ["erledigt", "hat_sich_erledigt", "abgelehnt", "ignoriert"];
+const STATUS_OHNE_TUN = { hat_sich_erledigt: "mdi:minus-circle-outline", abgelehnt: "mdi:close-circle-outline", ignoriert: "mdi:cancel" };
+const tagIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const tagPlus = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return tagIso(d); };
+const monatPlus = (n) => {
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  const t = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(t, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return tagIso(d);
+};
+const tagText = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: String(iso).slice(0, 4) === String(new Date().getFullYear()) ? undefined : "2-digit" });
+const SPAETER_WAHL = [["Morgen", () => tagPlus(1)], ["In 3 Tagen", () => tagPlus(3)], ["In 1 Woche", () => tagPlus(7)], ["In 2 Wochen", () => tagPlus(14)], ["In 1 Monat", () => monatPlus(1)]];
+// Auswahl an jedem Befund: was noch zu tun ist (mit „später …“), darunter die Abschlüsse – wie im Assistenten
+const statusWahl = (st, spaeter = "") => [
+  ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
+  ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
+].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</optgroup>`).join("");
 const STATUS_TEXT = { aktiv: "aktiv", beitragsfrei: "beitragsfrei", gekuendigt: "gekündigt", beendet: "beendet",
   unklar: "unklar", unbestaetigt: "unbestätigt" };
 const ZAHLWEISEN = ["monatlich", "vierteljährlich", "halbjährlich", "jährlich", "einmalig"];
@@ -2438,22 +2460,35 @@ class PebsVersicherungenKarte extends HTMLElement {
   }
 
   // Kurze Meldung oben in der Karte (bleibt 6 s, auch wenn die Karte zwischendurch neu gezeichnet wird)
-  _meldung(text) {
+  // mit aktion = { aktion, text } ein Knopf darin (z. B. „Rückgängig“, ab 1.30.0) – dann bleibt sie 15 s
+  _meldung(text, aktion = null) {
+    const dauer = aktion ? 15000 : 6000;
     this._meldungText = text;
-    this._meldungBis = Date.now() + 6000;
+    this._meldungAktion = aktion;
+    this._meldungBis = Date.now() + dauer;
     const m = this.shadowRoot.querySelector(".meldung");
-    if (m) { m.textContent = text; m.hidden = false; }
+    if (m) {
+      m.innerHTML = this._meldungInhalt();
+      m.hidden = false;
+      m.querySelector("[data-aktion]")?.addEventListener("click", (ev) => { ev.stopPropagation(); this._aktion(ev.currentTarget, ev); });
+    }
     clearTimeout(this._mt);
     this._mt = setTimeout(() => {
       this._meldungText = "";
+      this._meldungAktion = null;
       const el = this.shadowRoot.querySelector(".meldung");
       if (el) el.hidden = true;
-    }, 6000);
+    }, dauer);
+  }
+
+  _meldungInhalt() {
+    const a = this._meldungAktion;
+    return `${esc(this._meldungText)}${a ? ` <button class="link meldung-knopf" data-aktion="${esc(a.aktion)}"><ha-icon icon="mdi:undo-variant"></ha-icon>${esc(a.text)}</button>` : ""}`;
   }
 
   _meldungHtml() {
     const aktiv = this._meldungText && Date.now() < (this._meldungBis || 0);
-    return `<div class="meldung" ${aktiv ? "" : "hidden"}>${aktiv ? esc(this._meldungText) : ""}</div>`;
+    return `<div class="meldung" ${aktiv ? "" : "hidden"}>${aktiv ? this._meldungInhalt() : ""}</div>`;
   }
 
   // ------------------------------------------------------------------ Rahmen
@@ -2533,6 +2568,7 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Befunde abhaken wie „Zu tun“ (neu in 1.30):</b> Befunde hakst du ab wie Aufgaben im peBs Assistenten: Kreis vor dem Titel oder Auswahl darunter – offen, zu prüfen, zu klären, wartet auf Antwort, später … (bis zu einem Tag), erledigt, nichts zu tun (früher „Ist so gewollt“), nein – mache ich nicht, ignoriert – mit „Rückgängig“. Zurückgestellte und erledigte stehen zugeklappt unter den offenen. Genauer im Tab „Prüfung“ unter „So funktioniert's“.",
       "<b>Im peBs Assistenten korrigieren</b> (neu in 1.28): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Keine Versicherung“ nimmt ein Dokument heraus, „Anderer Vertrag“ ordnet es dem richtigen zu. Rückgängig geht an derselben Stelle.",
       "<b>Nach einem Neustart (neu in 1.26.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Versicherungs-, Anlage- oder Steuerberatung. Richtwerte und Steuerwerte stehen mit Stand und Quelle unter „Wissen“.",
@@ -2586,7 +2622,7 @@ class PebsVersicherungenKarte extends HTMLElement {
         "Aus der Übersicht kommst du per Tipp auf einen Befund direkt hierher – er steht dann ganz oben und ist kurz umrandet.",
         "Befunde nach Wichtig, Prüfen und Hinweise – etwa doppelte Verträge, verzichtbare Bausteine, Beitrag über Richtwerten, Preissprünge, Sonderkündigungsrecht, fehlender Schutz –, jeweils mit Quelle und geschätzter Ersparnis.",
         "<b>Beitragserhöhungen (genauer seit 1.27.1):</b> Die Frist für das Sonderkündigungsrecht steht nur bei der Erhöhung, zu der die Mitteilung gehört. Bei älteren Erhöhungen steht dort die nächste ordentliche Kündigung. Der Vergleich mit der Inflation nennt das Jahr, für das der Wert gilt – für das laufende Jahr gibt es noch keinen Jahreswert, dann zählt das letzte.",
-        "Beantworten: „Ist so gewollt“, „Habe ich geändert“ oder eine Notiz. Beantwortete Befunde stehen darunter, erledigte im Verlauf.",
+        "<b>Abhaken wie „Zu tun“ (neu in 1.30):</b> Vor jedem Befund steht ein Kreis – antippen hakt ihn als erledigt ab, noch einmal antippen öffnet ihn wieder. Darunter die Auswahl wie im peBs Assistenten: <i>offen</i>, <i>zu prüfen</i>, <i>zu klären</i>, <i>wartet auf Antwort</i> und <i>später …</i> (morgen, in 3 Tagen, 1 Woche, 2 Wochen, 1 Monat oder ein eigener Tag), zum Abschließen <i>erledigt</i>, <i>nichts zu tun</i>, <i>nein – mache ich nicht</i> und <i>ignoriert</i>. Nach jeder Änderung steht oben <b>Rückgängig</b>. Was früher „Ist so gewollt“ war, heißt jetzt „nichts zu tun“, „Habe ich geändert“ heißt „erledigt“ – frühere Antworten gelten weiter. Beim Befund zur Zahlung bleiben „Läuft noch“ (= nichts zu tun) und „Ist beendet“, bei „Bezahlt, aber kein Vertrag“ „Dokument hochladen“ und „Nicht aufnehmen“. Zurückgestellte und abgeschlossene Befunde stehen zugeklappt unter den offenen und zählen nicht mit; erledigte ältere stehen im Verlauf.",
         "<b>Dazu in anderen Integrationen (neu in 1.25):</b> Die zugeklappte Zeile unter einem Befund zeigt, was deine anderen peBs-Integrationen zu seinen Verträgen wissen (Abbuchungen, Hinweise, Dokumente, Claude-Fragen, Aufgaben). Eine Antwort hier gilt über die Zentrale im peBs Assistenten auch dort, wo dieselbe Sache steht – und umgekehrt („Erledigt in … am …“).",
         "<b>Befunde zur Zahlung (neu in 1.23):</b> „vermutlich abgelaufen – letzte Zahlung am …“, „umgestellt – weiter bezahlt wird …“, „Zahlung fehlt seit …“ (bei Haus-, Haftpflicht-, Fahrzeug- und Existenzschutz als Wichtig, weil ohne Beitrag der Schutz entfallen kann), „keine Zahlung in den Kontoauszügen“ oder „als beendet geführt, aber noch bezahlt“. Dort stehen statt „Ist so gewollt“ die Knöpfe <b>Läuft noch</b> – der Vertrag zählt weiter wie laufend, bis wieder eine Zahlung kommt und danach erneut eine ausbleibt – und <b>Ist beendet</b>: trägt beim Vertrag den Status „beendet“ ein, mit dem Tag, bis zu dem er bezahlt ist, als Ende (unter „Angaben korrigieren“ änderbar). Notiz und Rückfrage an Claude gehen wie bei jedem Befund.",
         "<b>Bezahlt, aber kein Vertrag (neu in 1.24):</b> Zahlungen an Versicherer, Bausparkassen oder Vorsorge, die noch laufen, aber zu keinem bekannten Vertrag gehören – je Nummer im Verwendungszweck ein Befund (zwei und mehr Zahlungen: Mittel, bisher eine: Info). <b>Dokument hochladen</b> springt in peBs Assistent: oben steht, wofür hochgeladen wird, das Dokument geht direkt an Versicherungen & Verträge, „Zurück zu Versicherungen & Verträge“ bringt dich hierher zurück. Ist der Vertrag danach bekannt, verschwindet der Befund von selbst. <b>Nicht aufnehmen</b> blendet ihn als beantwortet aus – etwa für eine Mitgliedschaft, die keine Versicherung ist.",
@@ -2596,7 +2632,7 @@ class PebsVersicherungenKarte extends HTMLElement {
         "<b>Teilen</b> schickt Frage, Antwort und Quellen mit Betreff „Rückfrage an Claude: …“ an eine App (WhatsApp, E-Mail, Notizen …). In der Android-App von Home Assistant erscheint die Auswahl „Teilen mit …“ – dort <b>„Nur einmal“</b> wählen, sonst geht es künftig ohne Auswahl immer an dieselbe App. Im Browser mit HTTPS kommt die Teilen-Funktion des Systems, ohne HTTPS wird kopiert.",
         "<b>Als Aufgabe</b> öffnet das Formular „Neue Aufgabe“ von peBs Familienaufgaben hier über der Karte, ohne die Seite zu wechseln. Vorausgefüllt: Titel = Befund (bei einem Vertrag: Vertrag und Frage), Notiz = Befundtext, Tipp, Verträge, Frage, komplette Antwort, Vorschläge und Quellen, Tag #Versicherungen. Den Rest ergänzen (Kategorie, für wen, Termin, Erinnerung) und speichern; „Öffnen“ im Hinweis springt zur Aufgabe. Abbrechen, Schließen oder die Zurück-Taste legen nichts an.",
         "Nach dem Speichern steht unter der Antwort „Als Aufgabe angelegt: …“ – antippen öffnet die Aufgabe in peBs Familienaufgaben (Familien-Termine, Aufgaben), aufgeklappt und kurz hervorgehoben.",
-        "<b>Unter jedem Befund</b> stehen dieselben drei Knöpfe (über den Antwort-Knöpfen „Ist so gewollt“ usw.): <b>Kopieren</b> nimmt Titel, Ersparnis bzw. Frist, Text, Tipp, Vertrag, Quellen und deine Antwort; <b>Teilen</b> schickt das mit Betreff „Wichtig: …“, „Prüfen: …“ bzw. „Hinweis: …“ und dem Zusatz „– aus peBs Versicherungen &amp; Verträge“; <b>Als Aufgabe</b> füllt Titel = Befund und Notiz = alles davon, Tag #Versicherungen.",
+        "<b>Unter jedem Befund</b> stehen dieselben drei Knöpfe (unter der Auswahl des Zustands): <b>Kopieren</b> nimmt Titel, Ersparnis bzw. Frist, Text, Tipp, Vertrag, Quellen und deine Antwort; <b>Teilen</b> schickt das mit Betreff „Wichtig: …“, „Prüfen: …“ bzw. „Hinweis: …“ und dem Zusatz „– aus peBs Versicherungen &amp; Verträge“; <b>Als Aufgabe</b> füllt Titel = Befund und Notiz = alles davon, Tag #Versicherungen.",
         "„Als Aufgabe angelegt: …“ steht bei Befunden und allen anderen Einschätzungen <b>auf jedem Gerät</b>: Die Aufgabe merkt sich in peBs Familienaufgaben (ab 1.13.0), aus welchem Eintrag sie kommt. Ist sie erledigt, steht „erledigt“ dahinter; wird sie gelöscht, verschwindet der Hinweis (spätestens nach einer Minute). Aufgaben, die vorher angelegt wurden, zeigt nur das Gerät, mit dem sie angelegt wurden.",
       ],
       diagramme: [
@@ -2653,6 +2689,8 @@ class PebsVersicherungenKarte extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._render(); }));
     root.querySelectorAll("[data-aktion]").forEach((b) => b.addEventListener("click", (ev) => this._aktion(b, ev)));
+    root.querySelectorAll("select.st-wahl[data-hinweis]").forEach((el) => el.addEventListener("change", () => this._hStatusWahl(el)));
+    root.querySelector('input[name="h-spaeter-datum"]')?.addEventListener("change", (ev) => { if (this._hSpaeter) this._hSpaeter.tag = ev.target.value; });
     root.querySelectorAll("[data-filter]").forEach((s) => s.addEventListener("change", () => { this._filter[s.dataset.filter] = s.value; this._render(); }));
     // Dokumente: „übernehmen“ nur, solange die Auswahl vom gespeicherten Stand abweicht
     root.querySelectorAll("select[data-dok]").forEach((s) => s.addEventListener("change", () => {
@@ -2697,6 +2735,7 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   async _aktion(el, ev) {
     const a = el.dataset.aktion;
+    if (a && a.startsWith("h-")) return this._hAktion(a, el);
     if (a === "aktualisieren") {
       // Animierter Knopf: ⟳ dreht sich, bis alle Dokumente neu geholt und geprüft sind, danach ✓ bzw. Grund
       return PebsAktualisieren.anbinden(this.shadowRoot).aktualisieren(el, async () => (await this._dienst("aktualisieren", {})) || this._letzterFehler || false);
@@ -2755,13 +2794,6 @@ class PebsVersicherungenKarte extends HTMLElement {
       } catch (_) { ok = false; }
       if (!ok) this._meldung("peBs Assistent ist nicht erreichbar – den Versicherungsschein bitte in Paperless ablegen, er wird beim nächsten Abruf gelesen.");
       return;
-    }
-    if (a === "zahlung-laeuft") {
-      // Befund zur Zahlung: der Vertrag läuft weiter – gilt, bis wieder eine Zahlung kommt und danach eine ausbleibt
-      return this._sp.speichern(el, async () => {
-        this._letzterFehler = "";
-        return (await this._dienst("befund_beantworten", { befund_id: el.dataset.befund, antwort: "gewollt", notiz: "Läuft noch" })) || this._letzterFehler || false;
-      });
     }
     if (a === "zahlung-beendet") {
       // fest als beendet eintragen (eigene Angabe), Ende = so weit ist er bezahlt
@@ -3921,48 +3953,166 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   // ------------------------------------------------------------------ Tab: Prüfung
 
-  // Text zur Antwort auf einen Befund (beim Befund zur Zahlung heißt „gewollt“ „Läuft noch“)
-  _antwortName(b, art) {
-    if (b.regel === "zahlung" && art === "gewollt") return "Läuft noch";
-    if (b.regel === "ohne_vertrag" && art === "gewollt") return "Nicht aufnehmen";
-    return { gewollt: "Ist so gewollt", geaendert: "Geändert", notiz: "Notiz" }[art] || art;
+  // ------------------------------------------------------------------ Befunde abhaken (ab 1.30.0) – wie „Zu tun“
+  // im peBs Assistenten: Kreis vor dem Titel, darunter der Stand („wieder da“, „kommt … wieder“, „erledigt am …“,
+  // „… in … am …“ aus einer anderen peBs-Integration) und die Auswahl mit allen Zuständen; „später …“ fragt nach dem
+  // Tag. Bis 1.29 hießen die Antworten „Ist so gewollt“ (jetzt nichts zu tun) und „Habe ich geändert“ (jetzt erledigt).
+
+  _hStand(h) {
+    const s = h.antwort || {};
+    return { s, st: s.status || "offen", zu: !!s.zu };
   }
 
-  // Antwort-Knöpfe: allgemein „Ist so gewollt“/„Habe ich geändert“, beim Befund zur Zahlung „Läuft noch“/„Ist beendet“
+  _hHaken(h) {
+    const { s, st, zu } = this._hStand(h);
+    const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
+    return `<button class="haken ${zu ? "an" : ""} ${ohneTun ? "ohne-tun" : ""}" data-aktion="h-haken" data-id="${esc(h.id)}" data-wert="${zu ? "offen" : "erledigt"}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="${zu ? `wieder öffnen (${esc(STATUS_NAME[st] || st)})` : "erledigt"}"><ha-icon icon="${zu ? ohneTun || "mdi:checkbox-marked-circle" : "mdi:checkbox-blank-circle-outline"}"></ha-icon></button>`;
+  }
+
+  // Stand und Auswahl eines Hinweises
+  // Stand und Auswahl eines Befunds
+  _befundStand(b) {
+    const { s, st, zu } = this._hStand(b);
+    const vb = s.verbund;
+    const marke = !zu ? "" : vb?.von_name ? `${STATUS_NAME[st] || st} in ${vb.von_name}${vb.zeit || s.zeit ? ` am ${datum(vb.zeit || s.zeit)}` : ""} – gilt auch hier` : `${STATUS_NAME[st] || st}${s.zeit ? ` am ${datum(s.zeit)}` : ""}${s.von === "claude" ? " · von Claude" : ""}`;
+    return `<div class="chips h-chips">${[
+      s.wieder ? `<span class="chip wieder"><ha-icon icon="mdi:alarm"></ha-icon>wieder da</span>` : "",
+      st === "spaeter" ? `<span class="chip spaeter"><ha-icon icon="mdi:alarm-snooze"></ha-icon>kommt ${esc(tagText(s.spaeter))} wieder</span><button class="link klein-link" data-aktion="h-zurueckholen" data-id="${esc(b.id)}" data-spaeter="${esc(s.spaeter)}">jetzt zurückholen</button>` : "",
+      marke ? `<span class="chip ${st === "erledigt" ? "gut" : ""}">${esc(marke)}</span>` : "",
+      `<select class="st-wahl st-${esc(st)}" data-hinweis="${esc(b.id)}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="Zustand ändern" aria-label="Zustand von „${esc(b.titel || "")}“">${statusWahl(st, s.spaeter)}</select>`,
+    ].join("")}</div>${s.notiz ? `<div class="antwort"><ha-icon icon="mdi:note-text-outline"></ha-icon> Notiz: ${esc(s.notiz)}</div>` : ""}`;
+  }
+
+  // Knöpfe, die mehr tun als den Zustand setzen – nur an Befunden, die noch nicht abgeschlossen sind: Bezahlt, aber kein
+  // Vertrag („Dokument hochladen“, „Nicht aufnehmen“ = nichts zu tun) und Befunde zur Zahlung („Läuft noch“ = nichts zu
+  // tun mit Notiz, „Ist beendet“ trägt den Status beim Vertrag ein)
   _befundAntwortKnoepfe(b) {
-    const a = b.antwort;
-    if (a && a.art !== "notiz") return `<button class="knopf flach" data-aktion="antwort" data-befund="${esc(b.id)}" data-antwort="zuruecksetzen">Antwort zurücksetzen</button>`;
-    // Bezahlt, aber kein Vertrag: Dokument über peBs Assistent hochladen oder bewusst nicht aufnehmen
+    const { s, st, zu } = this._hStand(b);
+    if (zu) return "";
+    const setzen = (text, notiz, titel) => `<button class="knopf flach" data-aktion="h-setzen" data-id="${esc(b.id)}" data-wert="hat_sich_erledigt" data-notiz="${esc(notiz)}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="${esc(titel)}">${text}</button>`;
     if (b.regel === "ohne_vertrag") {
       const h = b.aktionen?.hochladen || {};
       return `<button class="knopf" data-aktion="ohne-hochladen" data-nummer="${esc(h.nummer || "")}" data-anbieter="${esc(h.anbieter || "")}" title="Versicherungsschein oder Beitragsrechnung in peBs Assistent hochladen"><ha-icon icon="mdi:file-upload-outline"></ha-icon> Dokument hochladen</button>`
-        + `<button class="knopf flach" data-aktion="antwort" data-befund="${esc(b.id)}" data-antwort="gewollt" title="Gehört zu keinem Vertrag für diese Übersicht">Nicht aufnehmen</button>`;
+        + setzen("Nicht aufnehmen", "Nicht aufnehmen", "Gehört zu keinem Vertrag für diese Übersicht – „nichts zu tun“");
     }
     const za = b.regel === "zahlung" && b.aktionen && b.aktionen.laeuft ? b.aktionen : null;
     if (za) {
       const ende = za.beendet?.ende || "";
-      return `<button class="knopf flach" data-aktion="zahlung-laeuft" data-befund="${esc(b.id)}" title="Der Vertrag läuft weiter – z. B. von einem anderen Konto bezahlt">Läuft noch</button>`
+      return setzen("Läuft noch", "Läuft noch", "Der Vertrag läuft weiter – z. B. von einem anderen Konto bezahlt („nichts zu tun“)")
         + `<button class="knopf flach" data-aktion="zahlung-beendet" data-id="${esc((b.vertraege || [])[0] || "")}" data-ende="${esc(ende)}" title="Status „beendet“${ende ? `, Ende ${datum(ende)}` : ""} beim Vertrag eintragen">Ist beendet${ende ? ` (zum ${datum(ende)})` : ""}</button>`;
     }
-    return `<button class="knopf flach" data-aktion="antwort" data-befund="${esc(b.id)}" data-antwort="gewollt">Ist so gewollt</button><button class="knopf flach" data-aktion="antwort" data-befund="${esc(b.id)}" data-antwort="geaendert">Habe ich geändert</button>`;
+    return "";
   }
 
   _befund(b, kompakt = false) {
+    const { st, zu } = this._hStand(b);
+    const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
     const a = b.antwort;
     const vertraege = (b.vertraege || []).map((id) => `<a data-aktion="zu-vertrag" data-id="${esc(id)}">${esc(this._vertragName(id))}</a>`).join(", ");
-    const antwortText = a ? (a.verbund?.von_name
-      ? `<div class="antwort"><ha-icon icon="mdi:link-variant"></ha-icon> ${a.verbund.status === "ignoriert" ? "Ignoriert" : "Erledigt"} in ${esc(a.verbund.von_name)} am ${datum(a.zeit)} – gilt auch hier (peBs-Verbund)</div>`
-      : `<div class="antwort"><ha-icon icon="mdi:comment-check-outline"></ha-icon> ${esc(this._antwortName(b, a.art))} am ${datum(a.zeit)}${a.notiz && a.notiz !== this._antwortName(b, a.art) ? `: ${esc(a.notiz)}` : ""}</div>`) : "";
-    const knoepfe = `<div class="knoepfe klein">
+    const knoepfe = `${this._hSpaeter?.id === b.id ? this._hSpaeterHtml(b.id) : ""}<div class="knoepfe klein">
       ${this._befundAntwortKnoepfe(b)}
       <details class="notiz"><summary>Notiz</summary><textarea data-notiz="${esc(b.id)}" rows="2">${esc(a?.notiz || "")}</textarea><button class="knopf flach" data-aktion="antwort" data-befund="${esc(b.id)}" data-antwort="notiz">Notiz speichern</button></details>
       ${this._frageDetails({ art: "befund", id: b.id })}</div>`;
     const ziel = this._zielBefund?.id === b.id && Date.now() < this._zielBefund.bis;
-    return `<div class="befund ${b.offen ? "" : "erledigt"}${ziel ? " ziel" : ""}" data-befund-id="${esc(b.id)}">
-      <div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b></div>
+    return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}${ziel ? " ziel" : ""}" data-befund-id="${esc(b.id)}" data-anker="befund:${esc(b.id)}">
+      <div class="b-kopf">${this._hHaken(b)}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b></div>
       <div class="b-zahlen">${b.ersparnis ? `<span class="spar">Ersparnis bis ${eur0(b.ersparnis)}/Jahr${b.ersparnis_art === "geschaetzt" ? " (geschätzt)" : ""}</span>` : ""}${b.mehrkosten ? `<span class="rauf">+${eur0(b.mehrkosten)}/Jahr</span>` : ""}${b.erstattung ? `<span class="spar">Erstattung möglich: ${eur(b.erstattung)}</span>` : ""}${b.frist ? `<span class="frist">Frist ${datum(b.frist)}${tageBis(b.frist) >= 0 ? ` (in ${tageBis(b.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${b.erstmals ? `<span class="seit">seit ${datum(b.erstmals)}</span>` : ""}</div>
       <p>${esc(b.text)}</p>${b.tipp ? `<p class="tipp"><ha-icon icon="mdi:lightbulb-outline"></ha-icon> ${esc(b.tipp)}</p>` : ""}
-      ${!kompakt && vertraege ? `<div class="klein">Vertrag: ${vertraege}</div>` : ""}${this._quellen(b.quellen)}${this._befundWg(b)}${this._verbundBefund(b)}${antwortText}${this._auftraegeHtml({ art: "befund", id: b.id })}${knoepfe}</div>`;
+      ${!kompakt && vertraege ? `<div class="klein">Vertrag: ${vertraege}</div>` : ""}${this._quellen(b.quellen)}${this._befundStand(b)}${this._befundWg(b)}${this._verbundBefund(b)}${this._auftraegeHtml({ art: "befund", id: b.id })}${knoepfe}</div>`;
+  }
+
+  // Zugeklappter Bereich als Balken – offen mit „… zuklappen“ auch am Ende (wie im peBs Assistenten); die Zahl ist
+  // grau, sie zählt nicht mit
+  _hBereichHtml(key, titel, liste, icon) {
+    if (!liste.length) return "";
+    this._hBereich = this._hBereich || new Set();
+    const auf = this._hBereich.has(key);
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span></span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    if (!auf) return oben;
+    return `${oben}${liste.map((h) => this._befund(h)).join("")}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${esc(key)}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>`;
+  }
+
+  /* Wann soll der Befund wiederkommen? Ein Tipp auf einen Tag stellt ihn zurück, ein eigener Tag mit „Übernehmen“. */
+  _hSpaeterHtml(hid) {
+    const knopf = ([text, tag]) => { const t = tag(); return `<button class="knopf flach" data-aktion="h-spaeter-setzen" data-id="${esc(hid)}" data-wert="${t}">${text} <small>${esc(tagText(t))}</small></button>`; };
+    return `<div class="spaeter-form" data-anker="h-spaeter:${esc(hid)}">
+      <div class="klein"><ha-icon icon="mdi:alarm-snooze"></ha-icon>Wann soll der Befund wiederkommen? Bis dahin steht er zugeklappt unter „Zurückgestellt“, ab dem Tag wieder oben – mit „wieder da“.</div>
+      <div class="knoepfe klein">${SPAETER_WAHL.map(knopf).join("")}</div>
+      <div class="sf-zeile"><input type="date" name="h-spaeter-datum" min="${tagPlus(1)}" max="${tagPlus(730)}" value="${esc(this._hSpaeter?.tag || "")}" aria-label="Eigener Tag">
+        <button class="knopf flach" data-aktion="h-spaeter-datum" data-id="${esc(hid)}">Übernehmen</button>
+        <button class="knopf flach" data-aktion="h-spaeter-abbrechen">Abbrechen</button></div>
+    </div>`;
+  }
+
+  async _hAntwort(id, status, spaeter = "", zurueck = null, notiz = "") {
+    let r;
+    try {
+      r = (await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "befund_beantworten", service_data: { befund_id: id, antwort: status, ...(spaeter ? { spaeter } : {}), ...(notiz ? { notiz } : {}) }, return_response: true }))?.response;
+    } catch (err) {
+      this._meldung(`Fehler: ${err?.message || err}`);
+      return;
+    }
+    if (r?.ok === false) { this._meldung(r.fehler || "Nicht gespeichert."); return; }
+    this._hSpaeter = null;
+    PebsVerbund.vergessen(); // die Zentrale erledigt dasselbe in den anderen Integrationen
+    await this._laden();
+    const v = zurueck || r?.vorher || { status: "offen", spaeter: "" };
+    this._hZurueck = { id, status: v.status === "spaeter" && v.spaeter ? "spaeter" : v.status || "offen", spaeter: v.status === "spaeter" ? v.spaeter || "" : "" };
+    this._hZurueck.text = this._hZurueck.status === "spaeter" ? `Wieder zurückgestellt – kommt ${tagText(this._hZurueck.spaeter)} wieder.` : `Wieder „${STATUS_NAME[this._hZurueck.status] || this._hZurueck.status}“.`;
+    this._meldung(r?.text || "Gespeichert.", { aktion: "h-zurueck", text: "Rückgängig" });
+  }
+
+  async _hStatusWahl(el) {
+    const id = el.dataset.hinweis;
+    const vorher = el.dataset.vorher || "offen";
+    const neu = el.value;
+    el.blur();
+    const zurueck = { status: vorher, spaeter: el.dataset.spaeter || "" };
+    if (neu === "spaeter") { // erst den Tag wählen – ein Tipp darauf stellt zurück
+      el.value = vorher;
+      this._hSpaeter = { id, tag: "", vorher: zurueck };
+      this._render();
+      PebsPosition.zeigen(this.shadowRoot.querySelector(`[data-anker="h-spaeter:${CSS.escape(id)}"]`), { ganz: true });
+      return;
+    }
+    if (neu === vorher) return;
+    await this._hAntwort(id, neu, "", zurueck);
+  }
+
+  async _hAktion(a, el) {
+    const id = el.dataset.id;
+    if (a === "h-setzen") { await this._hAntwort(id, el.dataset.wert, "", { status: el.dataset.vorher || "offen", spaeter: el.dataset.spaeter || "" }, el.dataset.notiz || ""); return; }
+    if (a === "h-haken") { await this._hAntwort(id, el.dataset.wert, "", { status: el.dataset.vorher || "offen", spaeter: el.dataset.spaeter || "" }); return; }
+    if (a === "h-zurueckholen") { await this._hAntwort(id, "offen", "", { status: "spaeter", spaeter: el.dataset.spaeter || "" }); return; }
+    if (a === "h-spaeter-setzen") { await this._hAntwort(id, "spaeter", el.dataset.wert, this._hSpaeter?.vorher); return; }
+    if (a === "h-spaeter-datum") {
+      const tag = this.shadowRoot.querySelector('input[name="h-spaeter-datum"]')?.value || this._hSpaeter?.tag || "";
+      if (!tag || tag < tagPlus(1)) { this._meldung("Bitte einen Tag ab morgen wählen."); return; }
+      await this._hAntwort(id, "spaeter", tag, this._hSpaeter?.vorher);
+      return;
+    }
+    if (a === "h-spaeter-abbrechen") { this._hSpaeter = null; this._render(); return; }
+    if (a === "h-zurueck") {
+      const z = this._hZurueck;
+      if (!z) return;
+      this._hZurueck = null;
+      try {
+        const r = (await this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "befund_beantworten", service_data: { befund_id: z.id, antwort: z.status, ...(z.status === "spaeter" ? { spaeter: z.spaeter } : {}) }, return_response: true }))?.response;
+        PebsVerbund.vergessen();
+        await this._laden();
+        this._meldung(r?.ok === false ? r.fehler || "Nicht zurückgesetzt." : z.text);
+      } catch (err) {
+        this._meldung(`Fehler: ${err?.message || err}`);
+      }
+      return;
+    }
+    if (a === "h-bereich") {
+      const k = el.dataset.wert;
+      this._hBereich = this._hBereich || new Set();
+      if (this._hBereich.has(k)) this._hBereich.delete(k); else this._hBereich.add(k);
+      this._render();
+      PebsPosition.zeigen(this.shadowRoot.querySelector(`[data-anker="h-bereich:${CSS.escape(k)}"]`));
+    }
   }
 
   // ------------------------------------------------------------------ Weitergeben: Kopieren, Teilen, Als Aufgabe
@@ -3999,7 +4149,8 @@ class PebsVersicherungenKarte extends HTMLElement {
     ].filter(Boolean).join(" · ");
     const vertraege = (b.vertraege || []).map((id) => this._vertragName(id)).filter(Boolean);
     const a = b.antwort;
-    const antwort = a ? `Deine Antwort: ${this._antwortName(b, a.art)} am ${datum(a.zeit)}${a.notiz && a.notiz !== this._antwortName(b, a.art) ? ` – ${a.notiz}` : ""}` : "";
+    const st = a?.status || "offen";
+    const antwort = a && (st !== "offen" || a.notiz) ? `Deine Antwort: ${st === "spaeter" ? `später – ab ${datum(a.spaeter)}` : STATUS_NAME[st] || st}${a.zeit ? ` am ${datum(a.zeit)}` : ""}${a.notiz ? ` – ${a.notiz}` : ""}` : "";
     const text = [zahlen, b.text, b.tipp ? `Tipp: ${b.tipp}` : "", vertraege.length ? `Vertrag: ${vertraege.join(", ")}` : "", this._quellenZeilen(b.quellen), antwort]
       .filter(Boolean).join("\n\n");
     return PebsWeitergeben.knoepfe(this, { id: `befund:${b.id}`, titel: `${SCHWERE_TEXT[b.schwere] || "Hinweis"}: ${b.titel}`, aufgabe: b.titel, text, quelle: HERKUNFT, tags: ["Versicherungen"] });
@@ -4009,7 +4160,9 @@ class PebsVersicherungenKarte extends HTMLElement {
     const pr = this._d.pruefung;
     const gruppen = [["hoch", "Wichtig"], ["mittel", "Prüfen"], ["info", "Hinweise"]];
     const offen = (pr.befunde || []).filter((b) => b.offen);
-    const erledigt = (pr.befunde || []).filter((b) => !b.offen);
+    // ab 1.30.0: zurückgestellte und abgeschlossene zugeklappt darunter (wie „Zu tun“ im peBs Assistenten)
+    const spaeter = (pr.befunde || []).filter((b) => !b.offen && b.antwort?.status === "spaeter");
+    const erledigt = (pr.befunde || []).filter((b) => !b.offen && b.antwort?.status !== "spaeter");
     const teile = gruppen.map(([k, t]) => [k, t, offen.filter((b) => b.schwere === k)]).filter(([, , liste]) => liste.length);
     const marke = (k) => `<ha-icon icon="${SCHWERE_ICON[k]}"></ha-icon>`;
     // Aufteilung der Zahl am Reiter: 23 offen = 2 Wichtig + 10 Prüfen + 11 Hinweise; antippen springt zum Bereich
@@ -4019,7 +4172,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     for (const [k, t, liste] of teile) {
       s += `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3>${marke(k)}<span>${t}</span><span class="g-zahl" title="${liste.length} offen">${liste.length}</span></h3>${liste.map((b) => this._befund(b)).join("")}</section>`;
     }
-    if (erledigt.length) s += `<details class="erledigt-liste"><summary>Beantwortet (${erledigt.length})</summary>${erledigt.map((b) => this._befund(b)).join("")}</details>`;
+    s += this._hBereichHtml("pr-spaeter", "Zurückgestellt", spaeter, "mdi:alarm-snooze") + this._hBereichHtml("pr-erledigt", "Erledigt", erledigt, "mdi:check-all");
     const verlauf = this._d.befund_verlauf || [];
     if (verlauf.length) s += `<details><summary>Erledigte Befunde (Verlauf)</summary><ul class="klein">${verlauf.map((h) => `<li>${datum(h.erstmals)} – ${datum(h.erledigt)}: ${esc(h.titel)}${h.ersparnis ? ` (${eur0(h.ersparnis)}/Jahr)` : ""}</li>`).join("")}</ul></details>`;
     return s;
@@ -4281,7 +4434,8 @@ class PebsVersicherungenKarte extends HTMLElement {
   _fsaPruefung(fs) {
     const befunde = this._fsaBefunde();
     const offen = befunde.filter((b) => b.offen);
-    const beantwortet = befunde.filter((b) => !b.offen);
+    const spaeter = befunde.filter((b) => !b.offen && b.antwort?.status === "spaeter");
+    const beantwortet = befunde.filter((b) => !b.offen && b.antwort?.status !== "spaeter");
     const mitBefund = new Set(befunde.map((b) => b.id));
     const punkte = (fs.pruefungen || []).filter((p) => !p.befund || !mitBefund.has(p.befund));
     const zeile = (p) => `<div class="fsa-punkt ${p.status}"><ha-icon icon="${(FSA_STATUS[p.status] || FSA_STATUS.info).icon}" style="color:${(FSA_STATUS[p.status] || FSA_STATUS.info).farbe}"></ha-icon><div><b>${esc(p.titel)}</b><div>${esc(p.text)}</div>${p.tipp ? `<div class="tipp klein"><ha-icon icon="mdi:lightbulb-outline"></ha-icon> ${esc(p.tipp)}</div>` : ""}`
@@ -4296,7 +4450,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       ${wichtig.map(zeile).join("")}
       ${hinweise.length ? `<details class="fsa-gut"><summary>Weitere Hinweise (${hinweise.length})</summary>${hinweise.map(zeile).join("")}</details>` : ""}
       ${gut.length ? `<details class="fsa-gut"><summary>Was passt (${gut.length})</summary>${gut.map(zeile).join("")}</details>` : ""}
-      ${beantwortet.length ? `<details class="erledigt-liste"><summary>Beantwortet (${beantwortet.length})</summary>${beantwortet.map((b) => this._befund(b)).join("")}</details>` : ""}`;
+      ${this._hBereichHtml("fsa-spaeter", "Zurückgestellt", spaeter, "mdi:alarm-snooze")}${this._hBereichHtml("fsa-erledigt", "Erledigt", beantwortet, "mdi:check-all")}`;
   }
 
   _fsaInhaber(i, fs) {
@@ -4595,7 +4749,41 @@ class PebsVersicherungenKarte extends HTMLElement {
       .tab.an { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); font-weight: 600; }
       .tab ha-icon { --mdc-icon-size: 18px; }
       .inhalt { padding-top: 8px; }
-      .meldung { background: color-mix(in srgb, var(--akzent) 12%, transparent); padding: 6px 10px; border-radius: 8px; margin-top: 8px; font-size: 13px; }
+      .meldung { background: color-mix(in srgb, var(--akzent) 12%, var(--flaeche)); padding: 6px 10px; border-radius: 8px; margin-top: 8px; font-size: 13px; position: sticky; top: 8px; z-index: 3; }
+      .link { border: 0; background: none; color: var(--akzent); cursor: pointer; padding: 0; font: inherit; font-size: inherit; text-align: left; }
+      .meldung-knopf { font-size: 13px; font-weight: 600; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; vertical-align: baseline; }
+      .meldung-knopf ha-icon { --mdc-icon-size: 15px; vertical-align: -2px; margin-right: 2px; }
+      /* Befunde abhaken (ab 1.30.0) – wie „Zu tun“ im peBs Assistenten */
+      .b-kopf > .haken { flex: none; border: 0; background: none; cursor: pointer; padding: 0; color: var(--ink2); line-height: 0; }
+      .haken ha-icon { --mdc-icon-size: 22px; } .haken.an { color: ${STATUS_FARBE.gut}; } .haken.an.ohne-tun { color: var(--ink2); }
+      .befund.erledigt:not(.ohne-tun) .b-kopf b { text-decoration: line-through; } .befund.ohne-tun .b-kopf b { font-style: italic; }
+      .befund.zurueck { border-style: dashed; opacity: .8; }
+      .h-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+      .h-chips .chip { display: inline-flex; align-items: center; gap: 3px; } .h-chips .chip ha-icon { --mdc-icon-size: 13px; }
+      .chip.gut { color: ${STATUS_FARBE.gut}; border-color: color-mix(in srgb, ${STATUS_FARBE.gut} 50%, transparent); }
+      .chip.spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 50%, transparent); }
+      .chip.wieder { background: var(--akzent); color: var(--text-primary-color, #fff); border-color: var(--akzent); font-weight: 600; }
+      .klein-link { font-size: 11px; text-decoration: underline; }
+      .st-wahl { border: 1px solid var(--rand); border-radius: 10px; background: transparent; color: var(--ink2); font: inherit; font-size: 11px; padding: 0 4px; height: 20px; cursor: pointer; }
+      .st-wahl option, .st-wahl optgroup { color: initial; }
+      .st-wahl.st-zu_pruefen { color: ${dunkel ? "#f5c542" : "#8a6100"}; border-color: color-mix(in srgb, #f2a600 60%, transparent); font-weight: 600; }
+      .st-wahl.st-zu_klaeren { color: ${dunkel ? "#f2a66f" : "#a6501d"}; border-color: color-mix(in srgb, ${STATUS_FARBE.mittel} 60%, transparent); font-weight: 600; }
+      .st-wahl.st-wartet, .st-wahl.st-spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 60%, transparent); font-weight: 600; }
+      .st-wahl.st-erledigt { color: ${STATUS_FARBE.gut}; }
+      .st-wahl.st-hat_sich_erledigt, .st-wahl.st-abgelehnt, .st-wahl.st-ignoriert { color: var(--ink2); font-style: italic; }
+      .spaeter-form { display: grid; gap: 6px; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--akzent) 45%, transparent); border-radius: 10px; }
+      .spaeter-form > .klein ha-icon { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; }
+      .spaeter-form .knopf small { color: inherit; opacity: .85; font-weight: 400; margin-left: 2px; }
+      .sf-zeile { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .sf-zeile input { width: auto; min-width: 150px; }
+      .aufklapp { border: 0; font: inherit; cursor: pointer; display: flex; align-items: center; }
+      .aufklapp.bereich { width: 100%; box-sizing: border-box; margin: 12px 0 6px; padding: 6px 10px; border-radius: 8px; gap: 8px; background: color-mix(in srgb, var(--ink) ${dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 13px; font-weight: 600; text-align: left; }
+      .aufklapp.bereich ha-icon { --mdc-icon-size: 16px; color: var(--ink2); flex: none; }
+      .aufklapp .ek-text { min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
+      .aufklapp .ek-schalter { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--akzent); white-space: nowrap; }
+      .aufklapp .ek-schalter ha-icon { --mdc-icon-size: 18px; color: var(--akzent); }
+      .aufklapp.fuss-knopf { width: 100%; box-sizing: border-box; justify-content: flex-end; gap: 2px; margin: 8px 0 14px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) ${dunkel ? 10 : 6}%, transparent); color: var(--ink2); font-size: 12px; font-weight: 600; }
+      .aufklapp.fuss-knopf ha-icon { --mdc-icon-size: 18px; color: var(--ink2); flex: none; }
+      .g-zahl.grau { background: color-mix(in srgb, var(--ink2) 20%, transparent); color: var(--ink); }
       .fuss { color: var(--ink2); font-size: 11px; padding-top: 10px; text-align: center; }
       h3 { font-size: 15px; margin: 18px 0 6px; } h4 { font-size: 13px; margin: 14px 0 4px; }
       .leer { padding: 24px; text-align: center; color: var(--ink2); } .leer.klein { padding: 8px; font-size: 13px; }

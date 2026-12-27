@@ -26,6 +26,7 @@ from . import (
     diagramme,
     finanzguru,
     freistellung,
+    hinweise,
     konto,
     krypto,
     pruefung,
@@ -147,6 +148,7 @@ class Uebersicht:
                 daten[k] = v
         for k, v in _leer()["eingaben"].items():
             daten["eingaben"].setdefault(k, v)
+        hinweise.umstellen(daten["antworten"])  # Antworten bis 1.29 (art) → Zustände von „Zu tun“ (ab 1.30.0)
         self.daten = daten
 
     async def async_speichern(self) -> None:
@@ -671,23 +673,47 @@ class Uebersicht:
         return {"dokument": dokument, "vertrag": z.get(dokument)}
 
     async def async_beantworten(self, befund_id: str, antwort: str, notiz: str | None,
-                                verbund_von: dict[str, Any] | None = None) -> dict[str, Any]:
+                                verbund_von: dict[str, Any] | None = None, spaeter: str | None = None) -> dict[str, Any]:
+        """Antwort auf einen Befund (ab 1.30.0 mit den Zuständen von „Zu tun“ im peBs Assistenten, ``hinweise``):
+        antwort = Zustand (offen, zu_pruefen, zu_klaeren, wartet, spaeter mit Tag, erledigt, hat_sich_erledigt,
+        abgelehnt, ignoriert; „gewollt“ = nichts zu tun, „geaendert“ = erledigt, „zuruecksetzen“ = offen gelten weiter)
+        oder „notiz“ (nur die Notiz). ``verbund_von`` = aus der Zentrale (ab 1.25.0). Antwort {ok, befund_id,
+        antwort, status, spaeter, text, vorher} – vorher für „Rückgängig“ in der Karte."""
         antworten = self.daten["antworten"]
-        vorher = verbund.status({"antwort": antworten.get(befund_id)})
-        if antwort == "zuruecksetzen":
+        heute = self._heute()
+        alt = hinweise.neu_lesen(antworten.get(befund_id))
+        vor = hinweise.stand(alt, heute)
+        vorher = verbund.status({"antwort": alt}, heute)
+        jetzt = dt_util.now().isoformat(timespec="seconds")
+        if antwort == "notiz":
+            neu: dict[str, Any] | None = {**alt} if alt else {"status": "offen", "zeit": jetzt, "von": "hand"}
+            neu["notiz"] = notiz or ""
+            if not neu["notiz"] and neu.get("status") == "offen" and not neu.get("spaeter"):
+                neu = None
+        else:
+            try:
+                neu = hinweise.antwort_neu(antwort, spaeter, heute, jetzt, "verbund" if verbund_von else "hand")
+            except ValueError as err:
+                return {"ok": False, "befund_id": befund_id, "fehler": str(err)}
+            if neu is not None:
+                n = notiz if notiz is not None else alt.get("notiz")
+                if n:
+                    neu["notiz"] = n
+                if verbund_von:  # aus der Zentrale: wer es wo erledigt hat (ab 1.25.0)
+                    neu["verbund"] = verbund_von
+        if neu is None:
             antworten.pop(befund_id, None)
         else:
-            alt = antworten.get(befund_id) or {}
-            antworten[befund_id] = {"art": antwort if antwort != "notiz" else (alt.get("art") or "notiz"),
-                                    "notiz": notiz if notiz is not None else alt.get("notiz", ""),
-                                    "zeit": dt_util.now().isoformat(timespec="seconds")}
-            if verbund_von:  # aus der Zentrale: wer es wo erledigt hat (ab 1.25.0)
-                antworten[befund_id]["verbund"] = verbund_von
+            antworten[befund_id] = neu
         await self.async_aktualisieren(f"Antwort {antwort}", holen=False)
-        nachher = verbund.status({"antwort": antworten.get(befund_id)})
+        nachher = verbund.status({"antwort": antworten.get(befund_id)}, heute)
         if not verbund_von and nachher != vorher:
             self.hass.async_create_task(self._verbund_melden(befund_id, nachher))
-        return {"befund_id": befund_id, "antwort": antworten.get(befund_id)}
+        st = hinweise.stand(antworten.get(befund_id), heute)
+        return {"ok": True, "befund_id": befund_id, "antwort": antworten.get(befund_id), "status": st["status"],
+                "spaeter": st.get("spaeter", ""),
+                "text": hinweise.text(st) if antwort != "notiz" else "Notiz gespeichert.",
+                "vorher": {"status": vor["status"], "spaeter": vor.get("spaeter", "")}}
 
     # ------------------------------------------------------------------ peBs-Verbund (ab 1.25.0)
 
@@ -753,17 +779,17 @@ class Uebersicht:
         a = self.daten["antworten"].get(befund_id) or {}
         if b is None and not a:
             return {"ok": False, "fehler": "Befund nicht gefunden"}
-        if verbund.status({"antwort": a}) == status or status == "spaeter":
+        if verbund.status({"antwort": a}, self._heute()) == status or status == "spaeter":
             return {"ok": True, "unveraendert": True}
         name = von_name or von
         if status == "offen":
             if not a.get("verbund"):  # nur zurücknehmen, was die Zentrale gesetzt hat
                 return {"ok": True, "unveraendert": True}
-            await self.async_beantworten(befund_id, "zuruecksetzen", None, verbund_von={"von": von})
+            await self.async_beantworten(befund_id, "offen", None, verbund_von={"von": von})
             return {"ok": True}
         jetzt = dt_util.now().isoformat(timespec="seconds")
         text = notiz or (f"In {name} erledigt" if status == "erledigt" else f"In {name} ignoriert")
-        await self.async_beantworten(befund_id, "gewollt", text, verbund_von={
+        await self.async_beantworten(befund_id, "ignoriert" if status == "ignoriert" else "erledigt", text, verbund_von={
             "von": von, "von_name": name, "status": status, "zeit": jetzt})
         return {"ok": True}
 

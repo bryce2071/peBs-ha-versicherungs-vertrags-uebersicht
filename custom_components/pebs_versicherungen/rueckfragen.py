@@ -28,7 +28,8 @@ ZAHLWEISEN = ("monatlich", "vierteljährlich", "halbjährlich", "jährlich", "ei
 VORSCHLAG_FELDER = ("status", "ende", "beitrag", "zahlweise", "hauptfaelligkeit", "kuendigung_monate", "notiz")
 FELD_TEXT = {"status": "Status", "ende": "Ende", "beitrag": "Beitrag je Zahlung", "zahlweise": "Zahlweise",
              "hauptfaelligkeit": "Hauptfälligkeit", "kuendigung_monate": "Kündigungsfrist (Monate)", "notiz": "Notiz"}
-ANTWORT_TEXT = {"gewollt": "Ist so gewollt", "geaendert": "Habe ich geändert", "notiz": "Notiz"}
+# ab 1.30.0 setzen sie die Zustände von „Zu tun“: gewollt = nichts zu tun, geaendert = erledigt
+ANTWORT_TEXT = {"gewollt": "Ist so gewollt (nichts zu tun)", "geaendert": "Habe ich geändert (erledigt)", "notiz": "Notiz"}
 STATUS_TEXT = {"aktiv": "aktiv", "beitragsfrei": "beitragsfrei", "gekuendigt": "gekündigt", "beendet": "beendet",
                "unklar": "unklar"}
 # Themen für Rückfragen ohne Befund oder Vertrag (je ein Tab in der Karte)

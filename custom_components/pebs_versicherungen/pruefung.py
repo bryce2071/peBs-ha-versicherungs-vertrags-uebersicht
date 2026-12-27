@@ -11,7 +11,7 @@ import datetime
 import re
 from typing import Any
 
-from . import wissen, zahlungen
+from . import hinweise, wissen, zahlungen
 
 SCHWERE = ("hoch", "mittel", "info")
 _RISIKO_KATEGORIEN = {"haus", "haftung", "fahrzeug", "existenz"}
@@ -699,11 +699,13 @@ def pruefen(vertraege: list[dict[str, Any]], haushalt: dict[str, Any] | None = N
         eindeutig.setdefault(b["id"], b)
     befunde = list(eindeutig.values())
     antworten = antworten or {}
-    for b in befunde:
+    tag = heute or datetime.date.today().isoformat()
+    for b in befunde:  # ab 1.30.0 mit den Zuständen von „Zu tun“ (hinweise.stand)
         a = antworten.get(b["id"])
+        st = hinweise.stand(a, tag)
         if a:
-            b["antwort"] = a
-        b["offen"] = not a or a.get("art") == "notiz"
+            b["antwort"] = st
+        b["offen"] = st["offen"]
     for v in vertraege:
         v["bewertung"] = bewertung(v)
         v["befunde"] = [b["id"] for b in befunde if v["id"] in b["vertraege"]]

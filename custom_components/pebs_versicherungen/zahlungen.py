@@ -30,7 +30,7 @@ import re
 from itertools import pairwise
 from typing import Any
 
-from . import auslesen, finanzguru, konto, wissen
+from . import auslesen, finanzguru, hinweise, konto, wissen
 
 ZYKLUS_NAME = {1: "monatlich", 2: "zweimonatlich", 3: "vierteljährlich", 6: "halbjährlich", 12: "jährlich"}
 ZAHLWEISE_MONATE = {"monatlich": 1, "zweimonatlich": 2, "vierteljährlich": 3, "halbjährlich": 6, "jährlich": 12}
@@ -83,7 +83,8 @@ def beurteilen(vertraege: list[dict[str, Any]], kontostand: dict[str, Any] | Non
         if z is None:
             continue
         z["befund"] = befund_id(v, z)
-        if (antworten.get(z["befund"]) or {}).get("art") in ("gewollt", "geaendert"):
+        # „Läuft noch“: erledigt oder nichts zu tun (bis 1.29 „Ist so gewollt“/„Habe ich geändert“)
+        if hinweise.neu_lesen(antworten.get(z["befund"])).get("status") in ("erledigt", "hat_sich_erledigt"):
             z["laeuft_bestaetigt"] = True
         neu = z.pop("status_neu", None)
         if neu and not z.get("laeuft_bestaetigt") and "status" not in (v.get("eingabe") or {}) \

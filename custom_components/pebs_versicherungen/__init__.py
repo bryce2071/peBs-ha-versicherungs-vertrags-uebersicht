@@ -72,7 +72,7 @@ SCHEMA_ANLEGEN = vol.Schema({vol.Required("name"): cv.string, vol.Optional("numm
 SCHEMA_ID = vol.Schema({vol.Required("vertrag_id"): cv.string})
 SCHEMA_DOKUMENT = vol.Schema({vol.Required("dokument"): cv.string, vol.Optional("vertrag_id", default=""): cv.string})
 SCHEMA_ANTWORT = vol.Schema({vol.Required("befund_id"): cv.string, vol.Required("antwort"): vol.In(ANTWORTEN),
-                             vol.Optional("notiz"): cv.string})
+                             vol.Optional("notiz"): cv.string, vol.Optional("spaeter"): cv.string})
 SCHEMA_FREISTELLUNG = vol.Schema({
     vol.Required("bank"): cv.string,
     vol.Optional("betrag", default=0): vol.All(vol.Coerce(float), vol.Range(min=0, max=2000)),
@@ -185,7 +185,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["befund_id"], call.data["antwort"],
-                                                        call.data.get("notiz"))
+                                                        call.data.get("notiz"), spaeter=call.data.get("spaeter"))
 
     async def _freistellung(call: ServiceCall) -> ServiceResponse:
         d = call.data
