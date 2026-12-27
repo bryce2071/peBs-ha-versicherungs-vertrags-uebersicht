@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.31.0";
+const VERSION = "1.31.1";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -4937,7 +4937,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       .vorschlag { margin-top: 6px; background: color-mix(in srgb, var(--ink2) 8%, transparent); border-radius: 8px; padding: 6px 8px; } .vorschlag > ha-icon { color: #f18a59; } .vorschlag .knopf { margin-top: 4px; font-size: 12px; padding: 3px 9px; }
       .auftrag .knoepfe { margin-top: 4px; } .auftrag .knopf.rechts { margin-left: auto; }
       .auftrag .knopf.erledigt-knopf { color: ${dunkel ? "#53c556" : "#006c10"}; border-color: #0aac23; }
-      .a-aufgabe { display: flex; gap: 4px; align-items: center; margin-top: 6px; } .auftrag .a-aufgabe ha-icon { --mdc-icon-size: 15px; color: var(--akzent); margin: 0; }
+      .a-aufgabe { display: flex; gap: 4px; align-items: center; margin-top: 6px; } .auftrag .a-aufgabe ha-icon { --mdc-icon-size: 15px; color: var(--akzent); margin: 0; } .auftrag .a-aufgabe ha-icon, .auftrag .a-aufgabe .knopf { flex: none; } .auftrag .a-aufgabe > span { flex: 1; min-width: 0; } .auftrag .a-aufgabe .knopf { white-space: nowrap; }
       details.rueckfrage > summary { color: var(--akzent); font-size: 12px; } details.rueckfrage > summary ha-icon { --mdc-icon-size: 15px; vertical-align: -3px; }
       details.rueckfrage[open] { flex: 1 1 100%; }
       .frage-form { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }

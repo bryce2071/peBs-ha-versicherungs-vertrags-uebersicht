@@ -186,3 +186,5 @@
   über `async_antwort_ersetzen` wie eine eigene Antwort an die Zentrale.
 - Karte: `_erledigtHtml` unter der Antwort (Aktion `erledigt-zurueck`), Zeile „Von Claude abgehakt: …“ im geteilten
   Text, Hilfe „Claude hakt mit ab (neu in 1.31)“. Tests: `test_claude_hakt_befund_ab`, `test_erledigt_in_der_antwort`.
+- 1.31.1: Der Knopf „Rückgängig“ in der Zeile `.a-aufgabe` bricht am Handy nicht mehr um (Knopf `flex: none` und
+  `nowrap`, der Text daneben `flex: 1`).
