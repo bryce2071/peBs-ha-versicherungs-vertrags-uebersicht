@@ -313,7 +313,7 @@ def test_abholen_antworten_uebernehmen():
         assert erg == {"ok": True}
         a = u.daten["auftraege"][0]
         assert a["status"] == "beantwortet" and a["gelesen"] is None and len(a["vorschlaege"]) == 3
-        assert r.anzeige()["zaehler"] == {"offen": 0, "neu": 1}
+        assert r.anzeige()["zaehler"] == {"offen": 0, "neu": 1, "claude": 1}
         u.ergebnis["vertraege"][0]["eingabe"] = {"notiz": "eigene Notiz"}
         for nr in range(3):
             await r.async_auftrag({"aktion": "uebernehmen", "auftrag": kennung, "vorschlag": nr})

@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.31.1";
+const VERSION = "1.32.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -139,6 +139,8 @@ const RF_PLATZHALTER = {
   "thema:steuern": "z. B. „Was ist für die Steuererklärung noch offen – und was davon bringt am meisten?“",
 };
 // Themen für Rückfragen und der Tab, in dem sie stehen
+// Tab der Einträge mit eigener „Frage an Claude“ (für die orange Zahl, ab 1.32.0)
+const RF_EINTRAG_TAB = { dokument: "dokumente", wissen: "wissen", frist: "fristen", steuer: "steuern" };
 const RF_THEMEN = { freistellung: ["Freistellungsaufträge", "freistellung"], dokumente: ["Dokumente", "dokumente"], wissen: ["Wissen", "wissen"], fristen: ["Fristen", "fristen"], steuern: ["Steuern", "steuern"] };
 // Fristen: Art wie in der Legende; als Aufgabe wird das Datum zur Frist der Aufgabe (bis dahin erledigen) bzw. zum
 // Termin (ab dann möglich oder wirksam: neuer Beitrag, Ablauf, Krypto steuerfrei)
@@ -2254,6 +2256,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     this._neuGezeigt = new Set();
     this._zuLesen = new Set();
     this._gelesenGesendet = new Set();
+    this._rfZ = { tab: {}, key: {} }; // orange Zahlen (Fragen an Claude), je Darstellung neu
     // Originalwortlaut der Tarife: geladene Texte („Vertrag:Nr“) und aufgeklappte Abschnitte
     this._tarifTexte = {};
     this._tarifAuf = new Set();
@@ -2501,12 +2504,12 @@ class PebsVersicherungenKarte extends HTMLElement {
     if (this._fehler) inhalt = `<div class="leer">Daten konnten nicht geladen werden: ${esc(this._fehler)}</div>`;
     else if (!d) inhalt = `<div class="leer">Lade Daten …</div>`;
     else if (!(d.vertraege || []).length) inhalt = `<div class="leer">Noch keine Verträge gefunden. Läuft die Integration gerade an, kommen die Dokumente in ein paar Minuten (Status: ${esc(status?.state || "–")}).</div>`;
-    else inhalt = this[`_tab_${this._tab}`]?.() ?? "";
+    this._rfZ = d && d.rueckfragen ? this._rfZaehlen() : { tab: {}, key: {} };
+    if (inhalt === undefined) inhalt = this[`_tab_${this._tab}`]?.() ?? "";
     this._spaeter = false;
     const offen = d ? this._offeneDokumente() : 0;
-    const neu = d ? this._neueAntworten() : 0;
     const fsaOffen = d ? this._fsaBefunde().filter((b) => b.offen && b.schwere !== "info").length : 0;
-    const tabs = TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${k === "dokumente" && offen ? `<span class="zaehler" title="${offen} offen">${offen}</span>` : ""}${k === "pruefung" && neu ? `<span class="zaehler gruen" title="${neu} neue ${neu === 1 ? "Antwort" : "Antworten"} von Claude">${neu}</span>` : ""}${k === "freistellung" && fsaOffen ? `<span class="zaehler" title="${fsaOffen} zu prüfen">${fsaOffen}</span>` : ""}</button>`).join("");
+    const tabs = TABS.map(([k, t, i]) => `<button class="tab ${k === this._tab ? "an" : ""}" data-tab="${k}"><ha-icon icon="${i}"></ha-icon><span>${t}</span>${this._cz(this._rfZ.tab[k])}${k === "dokumente" && offen ? `<span class="zaehler" title="${offen} offen">${offen}</span>` : ""}</button>`).join("");
     const zustand = status?.state || "–";
     this.shadowRoot.innerHTML = `
       <style>${this._css()}</style>
@@ -2568,6 +2571,7 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Fragen an Claude als orange Zahl (neu in 1.32):</b> Jede Rückfrage, die du hier abschickst, bekommt eine orange Zahl mit Sprechblase – vom Absenden, bis du die Antwort gesehen hast (geplant, wartet, läuft oder beantwortet und noch nicht gelesen). Sie steht an dem, wozu du gefragt hast (Befund, Vertrag, Dokument, Frist, Steuer-Aufgabe, Anlageform oder Kasten „Rückfragen an Claude“ eines Tabs), am Bereich darüber und am Tab – jede Frage zählt nur in dem Tab, in dem du sie gestellt hast. Fragen zu einem Eintrag, den es nicht mehr gibt, zählen im Kasten „Rückfragen an Claude“ in der Prüfung. Im Menü zählen sie unter „Fragen an Claude“ (peBs Menü-Zahlen); schaltest du den Unterpunkt dort aus, werden die Zahlen grau. Die grüne Zahl „neue Antworten“ am Tab Prüfung gibt es dafür nicht mehr – ungelesene Antworten stecken in der orangen Zahl.",
       "<b>Befunde abhaken wie „Zu tun“ (neu in 1.30):</b> Befunde hakst du ab wie Aufgaben im peBs Assistenten: Kreis vor dem Titel oder Auswahl darunter – offen, zu prüfen, zu klären, wartet auf Antwort, später … (bis zu einem Tag), erledigt, nichts zu tun (früher „Ist so gewollt“), nein – mache ich nicht, ignoriert – mit „Rückgängig“. Zurückgestellte und erledigte stehen zugeklappt unter den offenen. Genauer im Tab „Prüfung“ unter „So funktioniert's“.",
       "<b>Im peBs Assistenten korrigieren</b> (neu in 1.28): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Keine Versicherung“ nimmt ein Dokument heraus, „Anderer Vertrag“ ordnet es dem richtigen zu. Rückgängig geht an derselben Stelle.",
       "<b>Nach einem Neustart (neu in 1.26.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
@@ -2926,6 +2930,60 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   _neueAntworten() { return this._auftraege().filter((x) => x.status === "beantwortet" && !x.gelesen).length; }
 
+  /* Fragen an Claude als orange Zahl (ab 1.32.0; Regel für alle peBs-Karten): Eine Rückfrage zählt vom Absenden, bis
+     ihre Antwort gesehen ist – geplant, fällig, läuft oder beantwortet und ungelesen (wie im peBs Assistenten). Jede
+     zählt an genau einem Ort: dem Tab, in dem gefragt wurde, und dort an ihrem Eintrag (Befund, Vertrag, Dokument,
+     Frist, Steuer-Aufgabe, Wissen, Kasten eines Themas). Gibt es den Eintrag nicht mehr, zählt sie im Kasten
+     „Rückfragen an Claude“ in der Prüfung (Schlüssel „allgemein“). Die Zahl im Menü kommt aus dem Attribut
+     claude_offen des Status-Sensors (peBs Menü-Zahlen). Stil wie .pebs-claude-zahl im Baustein „Weitergeben“ der
+     anderen Karten – Menü-Zahlen färbt sie grau, wenn „Fragen an Claude“ nicht mitzählt. */
+  _rfZaehlt(x) { return ["geplant", "faellig", "laeuft"].includes(x.status) || (x.status === "beantwortet" && !x.gelesen); }
+
+  _rfZiel(x) {
+    const b = x.bezug || { art: "allgemein" };
+    const d = this._d || {};
+    let tab = "";
+    if (b.art === "befund") tab = (d.pruefung?.befunde || []).some((y) => y.id === b.id) ? "pruefung" : "";
+    else if (b.art === "vertrag") tab = (d.vertraege || []).some((v) => v.id === b.id) ? "vertraege" : "";
+    else if (RF_EINTRAG_TAB[b.art]) tab = this._eintrag(b.art, b.id) ? RF_EINTRAG_TAB[b.art] : "";
+    else if (b.art === "thema") tab = (RF_THEMEN[b.id] || [])[1] || "";
+    return tab ? { tab, key: this._bezugKey(b) } : { tab: "pruefung", key: "allgemein" };
+  }
+
+  // Je Darstellung einmal: Kennungen der zählenden Rückfragen je Tab und je Eintrag
+  _rfZaehlen() {
+    const z = { tab: {}, key: {} };
+    for (const x of this._auftraege()) {
+      if (!x.id || !this._rfZaehlt(x)) continue;
+      const { tab, key } = this._rfZiel(x);
+      (z.tab[tab] = z.tab[tab] || []).push(x.id);
+      (z.key[key] = z.key[key] || []).push(x.id);
+    }
+    return z;
+  }
+
+  _czIds(...keys) { return keys.flatMap((k) => (this._rfZ?.key || {})[k] || []); }
+
+  // Die orange Zahl; data-cz merkt die Kennungen, damit „gelesen“ sie ohne Neuzeichnen kleiner machen kann
+  _cz(ids, titel = "") {
+    const liste = [...new Set(ids || [])];
+    if (!liste.length) return "";
+    return `<span class="pebs-claude-zahl" data-cz="${esc(liste.join(" "))}"${titel ? ' data-cz-fest="1"' : ""} title="${esc(titel || this._czTitel(liste.length))}"><ha-icon icon="mdi:chat-question-outline"></ha-icon>${liste.length > 99 ? "99+" : liste.length}</span>`;
+  }
+
+  _czTitel(n) { return `${n === 1 ? "1 Frage" : `${n} Fragen`} an Claude – offen oder die Antwort noch nicht gesehen`; }
+
+  _czAuffrischen() {
+    const zaehlt = new Set(this._auftraege().filter((x) => this._rfZaehlt(x)).map((x) => x.id));
+    for (const el of this.shadowRoot.querySelectorAll(".pebs-claude-zahl[data-cz]")) {
+      const n = el.dataset.cz.split(" ").filter((id) => zaehlt.has(id)).length;
+      if (!n) { el.remove(); continue; }
+      if (el.lastChild) el.lastChild.nodeValue = n > 99 ? "99+" : String(n);
+      if (!el.dataset.czFest) el.title = this._czTitel(n);
+    }
+    if (this._d?.rueckfragen) this._rfZ = this._rfZaehlen();
+  }
+
   async _fragen(el) {
     const bezug = { art: el.dataset.art || "allgemein", id: el.dataset.id || "" };
     const auf = el.dataset.auf || ""; // Antwort auf eine Antwort von Claude: eigenes Feld direkt darunter
@@ -2978,7 +3036,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const entwurf = this._entwurf[k] || {};
     const opt = this._wannOptionen();
     const wahl = opt.some(([w]) => w === entwurf.wann) ? entwurf.wann : "sofort";
-    return `<details class="rueckfrage" data-frage-auf="${esc(k)}" ${this._frageAuf.has(k) ? "open" : ""}><summary><ha-icon icon="mdi:chat-question-outline"></ha-icon> ${esc(label)}</summary>
+    return `<details class="rueckfrage" data-frage-auf="${esc(k)}" ${this._frageAuf.has(k) ? "open" : ""}><summary><ha-icon icon="mdi:chat-question-outline"></ha-icon> ${esc(label)}${RF_EINTRAG_TAB[bezug.art] ? this._cz(this._czIds(k)) : ""}</summary>
       <div class="frage-form"><textarea data-frage="${esc(k)}" rows="2" placeholder="${esc(RF_PLATZHALTER[`${bezug.art}:${bezug.id}`] || RF_PLATZHALTER[bezug.art] || RF_PLATZHALTER.allgemein)}">${esc(entwurf.text || "")}</textarea>
       <div class="frage-zeile"><select data-wann="${esc(k)}">${opt.map(([w, n]) => `<option value="${w}" ${w === wahl ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
       <button class="knopf" data-aktion="fragen" data-art="${esc(bezug.art)}" data-id="${esc(bezug.id || "")}"><ha-icon icon="mdi:send"></ha-icon><span>Senden</span></button></div></div></details>`;
@@ -3367,7 +3425,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const alt = liste.filter((x) => !aktuell(x));
     const zuBefunden = this._auftraege().filter((x) => x.bezug?.art === "befund" && befunde.has(x.bezug.id) && ["geplant", "faellig", "laeuft"].includes(x.status)).length;
     return `<div class="rf-kopf">
-      <div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b></div>
+      <div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b>${this._cz(this._czIds("allgemein"), "Allgemeine Fragen an Claude (und Fragen zu Einträgen, die es nicht mehr gibt) – offen oder die Antwort noch nicht gesehen. Fragen zu Befunden zählen beim Befund, zu anderen Tabs dort.")}</div>
       <div class="klein">${this._rueckfrageStatus()} Zu einem Befund: unten beim Befund · zu einem Vertrag: im Vertrag unter „Verträge“ · zu einem Dokument: im Tab „Dokumente“ · zu Anlageformen: im Tab „Wissen“ · zu einer Frist: im Tab „Fristen“.${zuBefunden ? ` ${zuBefunden} Rückfrage(n) zu Befunden in Arbeit.` : ""}</div>
       ${neu.map((x) => this._auftragHtml(x, true)).join("")}
       ${alt.length ? `<details class="aeltere"><summary>Ältere Rückfragen (${alt.length})</summary>${alt.map((x) => this._auftragHtml(x, true)).join("")}</details>` : ""}
@@ -3387,9 +3445,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       if (x) x.gelesen = new Date().toISOString();
       this._hass.callWS({ type: "call_service", domain: DOMAIN, service: "auftrag", service_data: { aktion: "gelesen", auftrag: id }, return_response: true }).catch(() => {});
     }
-    const neu = this._neueAntworten();
-    const z = this.shadowRoot.querySelector('.tab[data-tab="pruefung"] .zaehler');
-    if (z && !neu) z.remove(); else if (z) z.textContent = String(neu);
+    this._czAuffrischen();
   }
 
   // Speichern zeigt am Knopf „Wird gespeichert …“, dann „✓ Gespeichert“ oder „✗ Nicht gespeichert“ mit Grund
@@ -3653,7 +3709,7 @@ class PebsVersicherungenKarte extends HTMLElement {
   }
 
   _befundKurz(b) {
-    return `<div class="befund kurz sprung" role="button" tabindex="0" data-aktion="zu-befund" data-befund="${esc(b.id)}" title="In der Prüfung öffnen">${this._schwere(b.schwere)}<div class="b-text"><b>${esc(b.titel)}</b>${b.ersparnis ? ` <span class="spar">bis ${eur0(b.ersparnis)}/Jahr</span>` : ""}${b.frist ? ` <span class="frist">Frist ${datum(b.frist)}</span>` : ""}</div><ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon></div>`;
+    return `<div class="befund kurz sprung" role="button" tabindex="0" data-aktion="zu-befund" data-befund="${esc(b.id)}" title="In der Prüfung öffnen">${this._schwere(b.schwere)}<div class="b-text"><b>${esc(b.titel)}</b>${this._cz(this._czIds(`befund:${b.id}`))}${b.ersparnis ? ` <span class="spar">bis ${eur0(b.ersparnis)}/Jahr</span>` : ""}${b.frist ? ` <span class="frist">Frist ${datum(b.frist)}</span>` : ""}</div><ha-icon class="pfeil" icon="mdi:chevron-right"></ha-icon></div>`;
   }
 
   // ------------------------------------------------------------------ Tab: Verträge
@@ -3672,7 +3728,10 @@ class PebsVersicherungenKarte extends HTMLElement {
       <select data-filter="kategorie"><option value="">alle Kategorien</option>${KAT_REIHE.map((k) => `<option value="${k}" ${f.kategorie === k ? "selected" : ""}>${esc(this._katName(k))}</option>`).join("")}</select>
       <span class="anzahl">${liste.length} Verträge · ${eur0(liste.reduce((a, v) => a + (v.jahresbeitrag_laufend || 0), 0))}/Jahr</span></div>`;
     const zeilen = liste.map((v) => this._vertragZeile(v)).join("");
-    return `${filter}<div class="liste">${zeilen}</div>
+    const czDa = this._czIds(...liste.map((v) => `vertrag:${v.id}`));
+    const czWeg = (this._rfZ.tab.vertraege || []).filter((id) => !czDa.includes(id)).length;
+    const czHinweis = czWeg ? `<div class="klein cz-hinweis">${this._cz((this._rfZ.tab.vertraege || []).filter((id) => !czDa.includes(id)))} ${czWeg === 1 ? "Eine Frage an Claude gehört" : `${czWeg} Fragen an Claude gehören`} zu Verträgen, die der Filter ausblendet – mit „alle“ sind sie zu sehen.</div>` : "";
+    return `${filter}${czHinweis}<div class="liste">${zeilen}</div>
       <details class="neu"><summary><ha-icon icon="mdi:plus"></ha-icon> Vertrag oder Konto ohne Dokument anlegen</summary>${this._anlegenForm()}</details>`;
   }
 
@@ -3683,7 +3742,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const personen = (v.personen_namen || []).join(", ");
     const kopf = `<div class="v-kopf" data-aktion="aufklappen" data-id="${esc(v.id)}">
       <i class="kat" style="background:${this._katFarbe(v.kategorie)}"></i>
-      <div class="v-name"><b>${esc(v.name)}</b><span class="v-unter">${esc(v.versicherer || "")}${v.vermittler ? ` (über ${esc(v.vermittler)})` : ""}${v.nummer ? ` · Nr. ${esc(v.nummer)}` : ""}${personen ? ` · ${esc(personen)}` : ""}</span>${this._tarifZeile(v)}${this._zahlungZeile(v)}</div>
+      <div class="v-name"><b>${esc(v.name)}</b>${this._cz(this._czIds(`vertrag:${v.id}`))}<span class="v-unter">${esc(v.versicherer || "")}${v.vermittler ? ` (über ${esc(v.vermittler)})` : ""}${v.nummer ? ` · Nr. ${esc(v.nummer)}` : ""}${personen ? ` · ${esc(personen)}` : ""}</span>${this._tarifZeile(v)}${this._zahlungZeile(v)}</div>
       <div class="v-rechts">${markiert ? this._schwere(markiert) : ""}${this._chipStatus(v.status)}<span class="v-betrag">${v.jahresbeitrag !== null && v.jahresbeitrag !== undefined ? `${eur(v.beitrag)} <small>${esc(v.zahlweise || "")}</small><br><small>${eur0(v.jahresbeitrag)}/Jahr</small>` : `<small>${v.hauptsparte === "drv" ? "über das Gehalt" : "Beitrag unbekannt"}</small>`}</span></div></div>`;
     return `<div class="vertrag ${offen ? "offen" : ""}" data-vertrag="${esc(v.id)}">${kopf}${offen ? this._vertragDetail(v, befunde) : ""}</div>`;
   }
@@ -4026,7 +4085,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       ${this._frageDetails({ art: "befund", id: b.id })}</div>`;
     const ziel = this._zielBefund?.id === b.id && Date.now() < this._zielBefund.bis;
     return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}${ziel ? " ziel" : ""}" data-befund-id="${esc(b.id)}" data-anker="befund:${esc(b.id)}">
-      <div class="b-kopf">${this._hHaken(b)}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b></div>
+      <div class="b-kopf">${this._hHaken(b)}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._cz(this._czIds(`befund:${b.id}`))}</div>
       <div class="b-zahlen">${b.ersparnis ? `<span class="spar">Ersparnis bis ${eur0(b.ersparnis)}/Jahr${b.ersparnis_art === "geschaetzt" ? " (geschätzt)" : ""}</span>` : ""}${b.mehrkosten ? `<span class="rauf">+${eur0(b.mehrkosten)}/Jahr</span>` : ""}${b.erstattung ? `<span class="spar">Erstattung möglich: ${eur(b.erstattung)}</span>` : ""}${b.frist ? `<span class="frist">Frist ${datum(b.frist)}${tageBis(b.frist) >= 0 ? ` (in ${tageBis(b.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${b.erstmals ? `<span class="seit">seit ${datum(b.erstmals)}</span>` : ""}</div>
       <p>${esc(b.text)}</p>${b.tipp ? `<p class="tipp"><ha-icon icon="mdi:lightbulb-outline"></ha-icon> ${esc(b.tipp)}</p>` : ""}
       ${!kompakt && vertraege ? `<div class="klein">Vertrag: ${vertraege}</div>` : ""}${this._quellen(b.quellen)}${this._befundStand(b)}${this._befundWg(b)}${this._verbundBefund(b)}${this._auftraegeHtml({ art: "befund", id: b.id })}${knoepfe}</div>`;
@@ -4038,7 +4097,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     if (!liste.length) return "";
     this._hBereich = this._hBereich || new Set();
     const auf = this._hBereich.has(key);
-    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span></span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
+    const oben = `<button class="aufklapp bereich" data-aktion="h-bereich" data-wert="${esc(key)}" data-anker="h-bereich:${esc(key)}" aria-expanded="${auf}"><ha-icon icon="${icon}"></ha-icon><span class="ek-text">${titel} <span class="g-zahl grau">${liste.length}</span>${this._cz(this._czIds(...liste.map((h) => `befund:${h.id}`)))}</span><span class="ek-schalter">${auf ? "zuklappen" : "aufklappen"}<ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></span></button>`;
     if (!auf) return oben;
     return `${oben}${liste.map((h) => this._befund(h)).join("")}<button class="aufklapp fuss-knopf" data-aktion="h-bereich" data-wert="${esc(key)}"><span>„${titel}“ zuklappen</span><ha-icon icon="mdi:chevron-up"></ha-icon></button>`;
   }
@@ -4181,7 +4240,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       `${i ? '<span class="g-plus">+</span>' : ""}<button class="g-chip" style="--f:${STATUS_FARBE[k]}" data-aktion="zu-gruppe" data-id="${k}" title="Zum Bereich „${t}“ springen">${marke(k)}<span>${t}</span><span class="g-zahl">${liste.length}</span></button>`).join("")}</div>` : "";
     let s = `<div class="hinweis">${esc(pr.hinweis)} Sparpotenzial gesamt: <b>${eur0(pr.sparpotenzial)}</b> pro Jahr (offene Befunde, je Vertrag höchstens dessen Beitrag).</div>${summe}${this._rueckfragenKopf()}`;
     for (const [k, t, liste] of teile) {
-      s += `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3>${marke(k)}<span>${t}</span><span class="g-zahl" title="${liste.length} offen">${liste.length}</span></h3>${liste.map((b) => this._befund(b)).join("")}</section>`;
+      s += `<section class="gruppe" style="--f:${STATUS_FARBE[k]}" data-gruppe="${k}"><h3>${marke(k)}<span>${t}</span><span class="g-zahl" title="${liste.length} offen">${liste.length}</span>${this._cz(this._czIds(...liste.map((b) => `befund:${b.id}`)))}</h3>${liste.map((b) => this._befund(b)).join("")}</section>`;
     }
     s += this._hBereichHtml("pr-spaeter", "Zurückgestellt", spaeter, "mdi:alarm-snooze") + this._hBereichHtml("pr-erledigt", "Erledigt", erledigt, "mdi:check-all");
     const verlauf = this._d.befund_verlauf || [];
@@ -4286,7 +4345,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       const vertrag = x.vertrag && x.vertrag !== "krypto" ? `<a class="klein" data-aktion="zu-vertrag" data-id="${esc(x.vertrag)}">zum Vertrag</a>` : "";
       return `<div class="frist-zeile ${t < 0 ? "vorbei" : ""} ${x.wichtig ? "wichtig" : ""}${x.id ? this._zielKlasse("frist", x.id) : ""}"${x.id ? ` data-eintrag="frist:${esc(x.id)}"` : ""}><div class="f-datum">${datum(x.datum)}<small>${t < 0 ? "vorbei" : t === 0 ? "heute" : `in ${t} Tagen`}</small></div><div class="f-inhalt"><b>${esc(x.titel)}</b><div class="klein">${esc(x.text || "")}</div>${vertrag}${x.id ? this._eintragAktionen("frist", x.id) : ""}</div></div>`;
     }).join("");
-    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b></div><div class="klein">Zu einer Frist: unter der Frist („Frage an Claude“) – Claude bekommt dazu den Vertrag mit Dokumenten und Abbuchungen bzw. die Zahlen zu Steuer und Krypto. Zu allen Fristen zusammen, z. B. was in den nächsten Monaten wichtig ist: hier.</div>${this._auftraegeHtml({ art: "thema", id: "fristen" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "fristen" }, "Frage an Claude zu den Fristen")}</div></div>` : "";
+    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b>${this._cz(this._czIds("thema:fristen"))}</div><div class="klein">Zu einer Frist: unter der Frist („Frage an Claude“) – Claude bekommt dazu den Vertrag mit Dokumenten und Abbuchungen bzw. die Zahlen zu Steuer und Krypto. Zu allen Fristen zusammen, z. B. was in den nächsten Monaten wichtig ist: hier.</div>${this._auftraegeHtml({ art: "thema", id: "fristen" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "fristen" }, "Frage an Claude zu den Fristen")}</div></div>` : "";
     return `<div class="hinweis">Alle Termine stehen auch im Kalender <code>calendar.pebs_versicherungen_fristen</code>. Kündigungsfristen ohne bekannte Hauptfälligkeit sind aus dem Vertragsbeginn abgeleitet – im Vertrag „Angaben korrigieren“ lässt sich das Datum setzen.</div>${this._zeitleiste(f)}${rf}<div class="fristen">${zeilen}</div>`;
   }
 
@@ -4313,7 +4372,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       <div class="fsa-kurz"><span class="fsa-ampel" style="--f:${ampel.farbe}"><ha-icon icon="${ampel.icon}"></ha-icon>${esc(ampel.text)}</span>
         <ul class="klein">${kurz || `<li>${eur0(fsa.summe)} von ${eur0(fsa.grenze)} verteilt</li>`}</ul>
         <button class="knopf" data-tab="freistellung"><ha-icon icon="mdi:cash-check"></ha-icon><span>Zum Tab Freistellungsaufträge</span></button></div>
-      <h3>Was gehört in die Steuererklärung – wo, wann, warum</h3>${this._d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b></div><div class="klein">Zu einer Aufgabe: darunter („Frage an Claude“) – Claude bekommt die Aufgabe mit Betrag und Positionen, die übrigen Aufgaben und die Verträge dazu. Zu allem für die Steuererklärung zusammen: hier.</div>${this._auftraegeHtml({ art: "thema", id: "steuern" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "steuern" }, "Frage an Claude zur Steuererklärung")}</div></div>` : ""}${aufgaben}
+      <h3>Was gehört in die Steuererklärung – wo, wann, warum${this._cz(this._rfZ.tab.steuern)}</h3>${this._d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b>${this._cz(this._czIds("thema:steuern"))}</div><div class="klein">Zu einer Aufgabe: darunter („Frage an Claude“) – Claude bekommt die Aufgabe mit Betrag und Positionen, die übrigen Aufgaben und die Verträge dazu. Zu allem für die Steuererklärung zusammen: hier.</div>${this._auftraegeHtml({ art: "thema", id: "steuern" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "steuern" }, "Frage an Claude zur Steuererklärung")}</div></div>` : ""}${aufgaben}
       <h3>Versicherungsbeiträge: absetzbar?</h3><div class="unter">${esc(va.hinweis)}</div>
       <table class="liste-tab"><thead><tr><th>Vertrag</th><th>absetzbar</th><th>Betrag</th><th>Wo / warum</th></tr></thead><tbody>${vaZeilen}</tbody></table>
       <h3>Steuer-Fristen</h3><ul class="klein">${(st.fristen || []).map((f) => `<li>${datum(f.datum)} – ${esc(f.titel)}${tageBis(f.datum) < 0 ? " <small>(vorbei)</small>" : ""}</li>`).join("")}</ul>`;
@@ -4353,7 +4412,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       ${this._fsaAlternativen(fs)}
       ${this._fsaWissen(fs)}
       ${this._fsaEinstellungen(fs)}
-      ${this._d.rueckfragen ? `<h3>Rückfragen an Claude</h3>${this._auftraegeHtml({ art: "thema", id: "freistellung" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "freistellung" }, "Frage an Claude zu Freistellungsaufträgen")}</div>` : ""}`;
+      ${this._d.rueckfragen ? `<h3>Rückfragen an Claude${this._cz(this._czIds("thema:freistellung"))}</h3>${this._auftraegeHtml({ art: "thema", id: "freistellung" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "freistellung" }, "Frage an Claude zu Freistellungsaufträgen")}</div>` : ""}`;
   }
 
   _fsaTopfKachel(i, j) {
@@ -4706,7 +4765,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const quellen = Object.entries(q).map(([k, v]) => `<li><b>${esc({ paperless: "Paperless", drive: "Synology Drive", mail: "Mails", finanzguru: "Finanzguru-Export" }[k] || k)}</b>: ${esc(v.zustand)}${v.datei ? ` (${esc(v.datei)})` : ""}${v.buchungen !== undefined ? ` · ${v.buchungen} Buchungen aus ${v.konten} Konten, Stand ${datum(v.stand)}` : ""}${v.name ? ` (${esc(v.name)})` : ""}${v.treffer !== undefined ? ` · ${v.treffer} Treffer` : ""}${v.relevant !== undefined ? ` · ${v.relevant} relevant` : ""}${v.dateien !== undefined ? ` · ${v.dateien} Dateien` : ""}${v.neu_gelesen !== undefined ? ` · ${v.neu_gelesen} neu gelesen` : ""}${(v.ordner || []).length ? ` · Ordner: ${v.ordner.map((o) => `${esc(o)}${(v.zentral || []).includes(o) ? " (peBs Ordnerstruktur)" : ""}`).join(", ")}${v.automatisch ? " (automatisch gefunden)" : ""}` : ""}${(v.fehlend || []).length ? ` · <span class="warn">fehlt: ${v.fehlend.map(esc).join(", ")}</span>` : ""}${v.text ? ` – ${esc(v.text)}` : ""}</li>`).join("");
     const ko = d.konto || {};
     const konto = ko.auszuege ? `<li><b>${ko.finanzguru ? "Kontoauszüge und Finanzguru-Export" : "Kontoauszüge"}</b>: ${ko.auszuege} (${datum(ko.von)} bis ${datum(ko.bis)}) · ${ko.zugeordnet || 0} von ${ko.abbuchungen || 0} Abbuchungen zu Versicherungen einem Vertrag zugeordnet${(ko.zeitraeume || []).length > 1 ? ` · Lücken zwischen ${ko.zeitraeume.length} Zeiträumen` : ""}</li>` : "";
-    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b></div><div class="klein">Zu einem Dokument: unter dem Dokument („Frage an Claude“) – Claude liest es dafür. Zu allen Dokumenten zusammen, z. B. was fehlt: hier.</div>${this._auftraegeHtml({ art: "thema", id: "dokumente" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "dokumente" }, "Frage an Claude zu den Dokumenten")}</div></div>` : "";
+    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b>${this._cz(this._czIds("thema:dokumente"))}</div><div class="klein">Zu einem Dokument: unter dem Dokument („Frage an Claude“) – Claude liest es dafür. Zu allen Dokumenten zusammen, z. B. was fehlt: hier.</div>${this._auftraegeHtml({ art: "thema", id: "dokumente" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "dokumente" }, "Frage an Claude zu den Dokumenten")}</div></div>` : "";
     return `${zusammenfassung}${rf}<div class="dokumente">${zeilen}</div><div class="hinweis">Nur Dokumente zu Versicherungen, Vorsorge und Sparen werden ausgewertet und automatisch zugeordnet. Übersichten lassen sich nur ignorieren, nicht einem einzelnen Vertrag zuordnen.</div><ul class="klein">${quellen}${konto}</ul>`;
   }
 
@@ -4715,7 +4774,7 @@ class PebsVersicherungenKarte extends HTMLElement {
   _tab_wissen() {
     const d = this._d;
     const karten = (d.anlage_wissen || []).map((w) => `<div class="wissen${w.id ? this._zielKlasse("wissen", w.id) : ""}"${w.id ? ` data-eintrag="wissen:${esc(w.id)}"` : ""}><b>${esc(w.titel)}</b><div class="klein">Risiko: ${esc(w.risiko)} · verfügbar: ${esc(w.verfuegbar)}</div><p>${esc(w.text)}</p>${this._quellen([d.quellen?.[w.q]].filter(Boolean))}${w.id ? this._eintragAktionen("wissen", w.id) : ""}</div>`).join("");
-    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b></div><div class="klein">Zu einer Anlageform: unter dem Eintrag („Frage an Claude“). Allgemein zu Geldanlage und Vorsorge: hier – Claude bekommt dazu die Übersicht eurer Verträge. Sachliche Auskunft mit Quellen, keine Anlageberatung.</div>${this._auftraegeHtml({ art: "thema", id: "wissen" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "wissen" }, "Frage an Claude zum Wissen")}</div></div>` : "";
+    const rf = d.rueckfragen ? `<div class="rf-kopf"><div class="rf-titel"><ha-icon icon="mdi:robot-outline"></ha-icon><b>Rückfragen an Claude</b>${this._cz(this._czIds("thema:wissen"))}</div><div class="klein">Zu einer Anlageform: unter dem Eintrag („Frage an Claude“). Allgemein zu Geldanlage und Vorsorge: hier – Claude bekommt dazu die Übersicht eurer Verträge. Sachliche Auskunft mit Quellen, keine Anlageberatung.</div>${this._auftraegeHtml({ art: "thema", id: "wissen" })}<div class="knoepfe klein">${this._frageDetails({ art: "thema", id: "wissen" }, "Frage an Claude zum Wissen")}</div></div>` : "";
     const quellen = Object.values(d.quellen || {}).filter(Boolean).map((q) => `<li>${q.url ? `<a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.name)}</a>` : esc(q.name)}</li>`).join("");
     return `<div class="hinweis">Sachliche Einordnung von Anlageformen – keine Empfehlung, welche Anlage zu euch passt. Das hängt von Zielen, Zeitraum und Risikobereitschaft ab; dafür ist eine unabhängige Beratung (z. B. Verbraucherzentrale, Honorarberater) der richtige Weg.</div>
       ${rf}<div class="wissen-liste">${karten}</div><h3>Alle Quellen (Stand ${esc(d.stand_wissen || "")})</h3><ul class="klein">${quellen}</ul>`;
@@ -4922,6 +4981,12 @@ class PebsVersicherungenKarte extends HTMLElement {
       .dok-stand.ok { background: color-mix(in srgb, #0aac23 12%, transparent); } .dok-stand.ok ha-icon { color: #0aac23; }
       .tab .zaehler { background: #dc3c3d; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 0 6px; margin-left: 4px; line-height: 18px; }
       .tab .zaehler.gruen { background: #0aac23; }
+      .pebs-claude-zahl { display:inline-flex; align-items:center; justify-content:center; gap:2px; box-sizing:border-box;
+        min-width:20px; height:20px; padding:0 6px 0 4px; margin-inline-start:6px; border-radius:10px; font-size:12px; font-weight:600; line-height:1;
+        letter-spacing:0; vertical-align:middle; flex:none; white-space:nowrap; background:var(--accent-color, #ff9800); color:var(--text-accent-color, #fff); }
+      .pebs-claude-zahl ha-icon { --mdc-icon-size:13px; width:13px; height:13px; display:inline-flex; flex:none; margin:0; color:inherit; }
+      .cz-hinweis { display:flex; align-items:center; gap:6px; margin:4px 0 8px; }
+      .cz-hinweis .pebs-claude-zahl { margin-inline-start:0; }
       .gruen { color: ${dunkel ? "#53c556" : "#006c10"}; } .rot { color: ${STATUS_FARBE.hoch}; } .knopf.flach.rot { color: ${STATUS_FARBE.hoch}; }
       .rf-kopf { border: 1px solid var(--rand); border-radius: 12px; padding: 8px 10px; margin: 8px 0 4px; background: color-mix(in srgb, var(--akzent) 5%, transparent); }
       .rf-titel { display: flex; gap: 6px; align-items: center; font-size: 14px; margin-bottom: 2px; } .rf-titel ha-icon { --mdc-icon-size: 20px; color: var(--akzent); }

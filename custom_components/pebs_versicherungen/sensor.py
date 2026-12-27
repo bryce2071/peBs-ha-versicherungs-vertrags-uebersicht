@@ -225,5 +225,5 @@ class Status(Basis):
         return {"letzter_lauf": s.get("letzter_lauf"), "letzter_abruf": s.get("letzter_abruf"),
                 "meldungen": s.get("meldungen"), "quellen": s.get("quellen"),
                 "vertraege": len(self.e.get("vertraege") or []), "dokumente": len(self.e.get("dokumente") or []),
-                "rueckfragen_offen": z["offen"], "antworten_neu": z["neu"],
+                "rueckfragen_offen": z["offen"], "antworten_neu": z["neu"], "claude_offen": z["claude"],
                 "rueckfragen_stand": s.get("rueckfragen_stand")}

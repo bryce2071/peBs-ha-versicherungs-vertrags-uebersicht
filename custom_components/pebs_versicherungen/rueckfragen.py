@@ -376,8 +376,11 @@ def aufgabe_merken(a: dict[str, Any], kennung: Any, titel: Any, jetzt: dt.dateti
 
 
 def zaehler(auftraege: list[dict[str, Any]]) -> dict[str, int]:
-    return {"offen": sum(1 for a in auftraege if a.get("status") in OFFEN),
-            "neu": sum(1 for a in auftraege if a.get("status") == "beantwortet" and not a.get("gelesen"))}
+    """offen = geplant, fällig oder läuft; neu = beantwortet und noch nicht gelesen; claude = beides – die orange Zahl
+    „Fragen an Claude“ (ab 1.32.0, wie im peBs Assistenten: vom Absenden, bis die Antwort gesehen ist)."""
+    offen = sum(1 for a in auftraege if a.get("status") in OFFEN)
+    neu = sum(1 for a in auftraege if a.get("status") == "beantwortet" and not a.get("gelesen"))
+    return {"offen": offen, "neu": neu, "claude": offen + neu}
 
 
 def sofort_entscheiden(*, jetzt: dt.datetime, faellig_seit: list[dt.datetime], aktiv: bool,

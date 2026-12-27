@@ -195,3 +195,24 @@
   Text, Hilfe „Claude hakt mit ab (neu in 1.31)“. Tests: `test_claude_hakt_befund_ab`, `test_erledigt_in_der_antwort`.
 - 1.31.1: Der Knopf „Rückgängig“ in der Zeile `.a-aufgabe` bricht am Handy nicht mehr um (Knopf `flex: none` und
   `nowrap`, der Text daneben `flex: 1`).
+
+## Fragen an Claude als orange Zahl (ab 1.32.0, eigene Rückfragen)
+
+- Wunsch des Nutzers (27.12.2026): Alles, was er in Home Assistant in ein Claude-Feld eingibt, bekommt eine orange Zahl
+  und zählt in jedem Bereich mit, wo das geht – vom Absenden, bis die Antwort gesehen ist. Regel für alle peBs-Karten;
+  die anderen machen das über „Claude fragen“ im Baustein „Weitergeben“ (Daten vom peBs Assistenten), hier zählen die
+  eigenen Rückfragen.
+- Zählt: Status `geplant`, `faellig`, `laeuft` oder `beantwortet` ohne `gelesen` – `rueckfragen.zaehler` → `claude`
+  (= offen + neu), Attribut `claude_offen` am Status-Sensor (`sensor.pebs_versicherungen_status`). peBs Menü-Zahlen
+  (ab 2.5.0, Feld `claude` in KARTEN) zählt es unter „Fragen an Claude“ dieser Karte mit – ändert sich das Attribut,
+  dort mitziehen.
+- Karte: `_rfZaehlt`, `_rfZiel` (je Rückfrage genau ein Ort: Tab, in dem gefragt wurde, und Schlüssel des Eintrags =
+  `_bezugKey`; gibt es den Eintrag nicht mehr → Tab Prüfung, Schlüssel „allgemein“ = Kasten „Rückfragen an Claude“),
+  `_rfZaehlen` (je Darstellung in `_render` vor dem Inhalt, `this._rfZ` = {tab, key} mit Kennungen), `_czIds`, `_cz`
+  (Klasse `.pebs-claude-zahl` wie im Baustein „Weitergeben“, `data-cz` = Kennungen), `_czAuffrischen` (nach
+  `_gelesenMelden`: Zahlen ohne Neuzeichnen kleiner). Orte: Tab, Kopf des Befunds (auch Kurzform in der Übersicht),
+  Bereiche der Prüfung (h3, „Zurückgestellt“, „Erledigt“), Kasten „Rückfragen an Claude“ (allgemein) und die Kästen der
+  Themen, Kopf des Vertrags (dazu ein Hinweis bei Verträgen, die der Filter ausblendet), „Frage an Claude“ der
+  Einträge in Dokumente, Wissen, Fristen, Steuern (`RF_EINTRAG_TAB`), Überschrift der Steuer-Aufgaben. Die grüne Zahl
+  „neue Antworten“ am Tab Prüfung ist dafür weg. Hilfe: Punkt in „Wichtig zu wissen“.
+- Neue Orte mit „Frage an Claude“ bekommen die Zahl ebenso, Bereiche die Summe ihrer Einträge.

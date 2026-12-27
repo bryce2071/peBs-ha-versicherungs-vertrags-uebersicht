@@ -429,7 +429,7 @@ def test_text_und_zaehler():
     kurz, gekuerzt = rf.text_kuerzen("a" * 500 + "b" * 500, 100, 50)
     assert gekuerzt and kurz.startswith("a" * 100) and kurz.endswith("b" * 50) and "gekürzt" in kurz
     liste = [_a("v1"), _a("v2", status="beantwortet"), _a("v3", status="beantwortet", gelesen="x")]
-    assert rf.zaehler(liste) == {"offen": 1, "neu": 1}
+    assert rf.zaehler(liste) == {"offen": 1, "neu": 1, "claude": 2}
     assert rf.datum_sauber("2026-02-30") is None and rf.datum_sauber("1.2.2026") == "2026-02-01"
 
 
