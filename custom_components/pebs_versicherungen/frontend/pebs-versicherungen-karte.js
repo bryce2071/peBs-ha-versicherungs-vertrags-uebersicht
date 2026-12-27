@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.28.1";
+const VERSION = "1.29.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -978,6 +978,16 @@ PebsAktualisieren.STIL = `
     .pebs-ak-laeuft::after, .pebs-ak-laeuft.pebs-ak-rund, .pebs-ak-ok .pebs-ak-ikon, .pebs-ak-fehler { animation:none; }
   }
 `;
+
+// ------------------------------------------------------------------ Zeile „Zuletzt aktualisiert“ (gleich in allen peBs-Karten)
+// Steht neben jedem Aktualisieren-Knopf: immer mit Datum und Uhrzeit, z. B. „Zuletzt aktualisiert: 27.12.2026, 17:13 Uhr“.
+// zeit: ISO-Text, Millisekunden oder leer (dann „noch nie“). Reiner Text ohne HTML.
+const pebsStand = (zeit) => {
+  const d = new Date(typeof zeit === "string" ? zeit.trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, "$1T") : zeit || NaN);
+  if (Number.isNaN(d.getTime())) return "Zuletzt aktualisiert: noch nie";
+  const z = (n) => String(n).padStart(2, "0");
+  return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+};
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
@@ -2468,7 +2478,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       <ha-card>
         <div class="kopf">
           <div><div class="titel">Versicherungen &amp; Verträge</div>
-            <div class="unter">Stand ${esc(d?.stand ? datum(d.stand) + " " + String(d.stand).slice(11, 16) : "–")} · ${esc(zustand)}${(status?.attributes?.meldungen || []).length ? ` · <span class="warn">${esc(status.attributes.meldungen[0])}</span>` : ""}</div></div>
+            <div class="unter">${pebsStand(d?.stand)} · ${esc(zustand)}${(status?.attributes?.meldungen || []).length ? ` · <span class="warn">${esc(status.attributes.meldungen[0])}</span>` : ""}</div></div>
           <div class="knoepfe">
             <button class="knopf flach" data-aktion="drucken" title="Übersicht drucken"><ha-icon icon="mdi:printer-outline"></ha-icon></button>
             <button class="knopf" data-aktion="aktualisieren" data-pebs-ak${zustand === "holt" ? '="laeuft"' : ""} title="Dokumente neu holen und prüfen"><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button>
@@ -2545,6 +2555,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Speichern:</b> Der gedrückte Knopf (Speichern, Anlegen, Notiz speichern) blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
+      "<b>Zuletzt aktualisiert (neu in 1.29):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis alle Dokumente neu geholt und geprüft sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst Dokumente (Zeitplan), dreht sich der Knopf ebenfalls.",
       "<b>Ansicht bleibt stehen (neu in 1.22):</b> Was du antippst, bleibt an seiner Stelle auf dem Bildschirm – auch wenn die Karte neu zeichnet oder kurz lädt. Verschwindet es (etwa weil es erledigt ist), rückt das Nächste an seinen Platz. Aufgeklapptes rollt nur so weit ins Bild, dass sein Anfang zu sehen ist – nie mehr von selbst ganz nach oben. Sobald du selbst rollst, hält die Karte nichts mehr fest.",
     ]);
