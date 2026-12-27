@@ -705,6 +705,47 @@ class Uebersicht:
         return {"ok": True, "name": verbund.QUELLE_NAME, "karte": verbund.KARTE,
                 "treffer": verbund.suchen((self.ergebnis or {}).get("vertraege") or [], bezuege)}
 
+    async def async_verbund_korrektur(self, d: dict[str, Any]) -> dict[str, Any]:
+        """Dienst ``verbund_korrektur`` (Vertrag in docs/verbund.md des peBs Assistenten): stand, weg (gehört zu keiner
+        Versicherung), aendern (anderer Vertrag), zurueck – immer für genau ein Paperless-Dokument (ab 1.28.0)."""
+        pid = d.get("paperless_id")
+        dk = f"paperless:{pid}" if pid else ""
+        e = self.daten["eingaben"]
+        z = e["zuordnung"]
+        vorher = e.setdefault("zuordnung_vorher", {})
+        aktion = d.get("aktion") or "stand"
+        vertraege = (self.ergebnis or {}).get("vertraege") or []
+        eigene = [v for v in vertraege if any(x.get("schluessel") == dk for x in v.get("dokumente") or [])]
+        if aktion == "stand":
+            beleg = self.daten["belege"].get(dk) or {}
+            weg = z.get(dk) == "ignorieren"
+            posten = []
+            if dk and (weg or eigene or beleg.get("relevant")):
+                posten.append({"id": dk, "titel": "Versicherungsdokument", "weg": weg,
+                               "text": "gehört zu keiner Versicherung" if weg else "" if eigene else
+                               "gelesen, aber noch keinem Vertrag zugeordnet",
+                               "weg_text": "Keine Versicherung", "wahl_titel": "Anderer Vertrag",
+                               "wahl": verbund.vertrag_wahl(vertraege), "aktuell": eigene[0]["id"] if eigene else ""})
+            return {"ok": True, "name": verbund.QUELLE_NAME, "posten": posten, "annehmen": ""}
+        if not dk or dk not in self.daten["belege"]:
+            return {"ok": False, "fehler": "Dieses Dokument hat die Versicherungsübersicht nicht eingelesen."}
+        if aktion == "weg":
+            if z.get(dk) != "ignorieren":
+                vorher[dk] = z.get(dk) or ""
+            await self.async_dokument_zuordnen(dk, "ignorieren")
+            return {"ok": True, "text": "Zählt nicht mehr zu den Versicherungen."}
+        if aktion == "zurueck":
+            await self.async_dokument_zuordnen(dk, vorher.pop(dk, "") or None)
+            return {"ok": True, "text": "Steht wieder bei den Versicherungen."}
+        if aktion == "aendern":
+            v = next((x for x in vertraege if x["id"] == d.get("wert")), None)
+            if v is None:
+                return {"ok": False, "fehler": "Diesen Vertrag gibt es nicht mehr."}
+            vorher.pop(dk, None)
+            await self.async_dokument_zuordnen(dk, v["id"])
+            return {"ok": True, "text": f"Dem Vertrag „{v.get('name') or v['id']}“ zugeordnet."}
+        return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+
     async def async_verbund_status(self, befund_id: str, status: str, von: str, von_name: str | None,
                                    notiz: str | None) -> dict[str, Any]:
         """Stand aus der Zentrale: in einer anderen Integration erledigt, ignoriert oder wieder offen."""

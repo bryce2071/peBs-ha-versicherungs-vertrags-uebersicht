@@ -123,3 +123,11 @@ def suchen(vertraege: list[dict[str, Any]], bezuege: list[str]) -> list[dict[str
                             "text": " · ".join(t for t in teile if t), "bezug": bezug, "stark": True,
                             "link": {"karte": KARTE, "parameter": {"pebs_vertrag": v["id"]}}})
     return treffer
+
+
+def vertrag_wahl(vertraege: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Verträge zur Auswahl (Dienst ``verbund_korrektur``): laufende zuerst, dann nach Namen."""
+    sortiert = sorted(vertraege, key=lambda v: (v.get("status") in ("beendet", "gekuendigt"), str(v.get("name") or "").lower()))
+    return [{"wert": v["id"], "name": " · ".join(str(x) for x in (
+        v.get("name") or v["id"], v.get("versicherer") or v.get("anbieter"),
+        "beendet" if v.get("status") == "beendet" else "") if x)[:120]} for v in sortiert][:400]

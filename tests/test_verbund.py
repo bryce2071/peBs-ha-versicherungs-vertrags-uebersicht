@@ -1,5 +1,11 @@
 """peBs-Verbund (ab 1.25.0): Befunde für die Zentrale im peBs Assistenten – erfundene Verträge."""
 
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
 from custom_components.pebs_versicherungen import verbund
 
 VERTRAG = {"id": "v1", "name": "Muster KV", "versicherer": "Muster Versicherung AG", "nummer": "KV 123-456 789",
@@ -31,3 +37,36 @@ def test_suchen():
     assert [x["id"] for x in t] == ["v1"] and t[0]["link"]["parameter"] == {"pebs_vertrag": "v1"}
     assert "1200,00 € im Jahr" in t[0]["text"] and t[0]["bezug"] == "vertragsnr:kv-123 456 789"
     assert verbund.suchen([VERTRAG], ["paperless:42", "vertragsnr:1"]) == []
+
+
+def _methode(name):
+    """Eine Methode des Koordinators ohne Home Assistant (nur sie wird übersetzt)."""
+    pfad = Path(verbund.__file__).with_name("koordinator.py")
+    baum = ast.parse(pfad.read_text(encoding="utf-8"))
+    knoten = next(n for n in ast.walk(baum) if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+    raum = {"verbund": verbund, "Any": Any}
+    exec(compile(ast.Module([knoten], []), str(pfad), "exec"), raum)  # noqa: S102 – eigener Quelltext
+    return raum[name]
+
+
+def test_korrektur():
+    """Ab 1.28.0: im peBs Assistenten „Keine Versicherung“, anderer Vertrag, Rückgängig."""
+    vertraege = [{"id": "v1", "name": "Hausrat", "dokumente": [{"schluessel": "paperless:5"}]},
+                 {"id": "v2", "name": "Alt", "status": "beendet", "dokumente": []}]
+
+    async def zuordnen(dokument, vid):
+        if vid:
+            u.daten["eingaben"]["zuordnung"][dokument] = vid
+        else:
+            u.daten["eingaben"]["zuordnung"].pop(dokument, None)
+
+    u = SimpleNamespace(daten={"belege": {"paperless:5": {"relevant": True}}, "eingaben": {"zuordnung": {}}},
+                        ergebnis={"vertraege": vertraege}, async_dokument_zuordnen=zuordnen)
+    los = lambda **d: asyncio.run(_methode("async_verbund_korrektur")(u, d))  # noqa: E731
+    [p] = los(paperless_id=5)["posten"]
+    assert p["aktuell"] == "v1" and [w["wert"] for w in p["wahl"]] == ["v1", "v2"] and not p["weg"]
+    assert los(paperless_id=5, aktion="aendern", wert="v2")["ok"]
+    assert los(paperless_id=5, aktion="weg")["ok"] and u.daten["eingaben"]["zuordnung"]["paperless:5"] == "ignorieren"
+    assert los(paperless_id=5)["posten"][0]["weg"]
+    assert los(paperless_id=5, aktion="zurueck")["ok"] and u.daten["eingaben"]["zuordnung"]["paperless:5"] == "v2"
+    assert not los(paperless_id=5, aktion="aendern", wert="v9")["ok"] and not los(paperless_id=6, aktion="weg")["ok"]
