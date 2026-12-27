@@ -47,6 +47,12 @@
   aus dem Finanzguru-Export, gesetzt im Koordinator – zählen nicht). Befund `ohne_vertrag:<schluessel>` in
   `pruefung.pruefen(..., konto=...)`; Knopf „Dokument hochladen“ nutzt `window.pebsAssistent.oeffnen` (peBs Assistent
   führt die Karten, die das nutzen, in seiner CLAUDE.md – ändert sich `oeffnen`, hier mitziehen).
+- Tarife (bis 1.11.1, Chat vom 8.12.2026): `tarife.py` liest je Vertrag die Tarife mit Kurzfakten (`lesen`; gespeichert
+  werden nur diese). Den vollständigen Originalwortlaut („Originalbeschreibung“ in der Karte) liefert `originaltext`
+  erst auf Abruf über den Dienst `tarif_text` (`koordinator.async_tarif_text`) – mit Leistungsübersicht (Tabellen:
+  `bloecke(…, tabelle=True, koepfe=…)`, Köpfe = Tarifname und Merkmale) und dem passenden Kapitel der Bedingungen
+  (`bedingungen_text`). Erkannte Aufbauten und Regeln stehen im Kopf von `tarife.py`, erfundene Beispiele in
+  `tests/test_tarife.py`. Karte: `_tarifeHtml`, `_tarifTextLaden`.
 - Home-Assistant-Teil: `koordinator.py` (Abläufe, Speicher, Dienste), `auftraege.py` (Rückfragen: Dienste, Zeitplan, Sofort-Start über `pebs_assistent.claude_starten`/`claude_status`, bei älteren Assistenten `sofort_test`; getestet mit den Attrappen in `tests/ha_attrappe.py`), `quellen.py` (Paperless, WebDAV, IMAP), `config_flow.py`, `sensor.py`, `button.py`, `calendar.py`, Karte in `frontend/`.
 - Drive-Ordner ab 1.21.0 zentral: `ablageorte.py` (gleiche Datei in peBs Kontoauszüge, Krankenkassenleistungen und
   Strom & Wasser – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
@@ -230,3 +236,38 @@
   Einträge in Dokumente, Wissen, Fristen, Steuern (`RF_EINTRAG_TAB`), Überschrift der Steuer-Aufgaben. Die grüne Zahl
   „neue Antworten“ am Tab Prüfung ist dafür weg. Hilfe: Punkt in „Wichtig zu wissen“.
 - Neue Orte mit „Frage an Claude“ bekommen die Zahl ebenso, Bereiche die Summe ihrer Einträge.
+
+## Rückfragen zu Dokumenten, Wissen und Fristen (ab 1.15.0 bzw. 1.17.0)
+
+- Wunsch des Nutzers (8.12.2026): auch bei Dokumenten, im Tab „Wissen“ und bei den Fristen „Frage an Claude“ sowie
+  Kopieren, Teilen und Als Aufgabe – je Eintrag und oben im Tab eine Frage zu allen.
+- Bezüge (`rueckfragen.BEZUG_ARTEN`, `bezug_aus`): `dokument` (Schlüssel wie `paperless:123` oder `drive:/…`), `wissen`
+  (Kennung aus `wissen.ANLAGE_WISSEN`), `frist` (Kennung aus `diagramme.frist_kennung`), `thema` (`THEMEN`, u. a.
+  dokumente, wissen, fristen). Dienst `auftrag` mit den Feldern `dokument`, `wissen`, `frist`, `thema`; unbekannte
+  Einträge → Fehler; der Hinweis „die Antwort erscheint …“ nennt den Ort (`auftraege.hinweis`).
+- Was Claude bekommt (`frage_kontext`): zum Dokument `dokument` mit Text (`auftraege._dokument_text`, maskiert, Anfang
+  und Ende) und die Verträge (mehr als `VOLLE_VERTRAEGE` → `vertrag_kurz`); zu Wissen den Eintrag bzw. alle und
+  `uebersicht`; zur Frist `frist` (`frist_kontext`) mit dem Vertrag samt Dokumenten, Abbuchungen und
+  `befunde_zum_vertrag`, bei Krypto-Fristen den Vertrag „krypto“, bei Freistellungs-Fristen (`q` „fsa“) `freistellung`,
+  bei anderen Steuer-Fristen `steuern_kurz`; ist die Frist weg, `hinweis` und `uebersicht`.
+- Feste Kennung je Frist (`diagramme.frist_kennung`): Fristen eines Vertrags `art:vertrag` (bleibt, wenn die Frist ins
+  nächste Jahr rückt – frühere Fragen hängen weiter daran), sonst `art:datum:<SHA-1 des Titels, 8 Zeichen>` (keine Namen
+  in der Kennung), gleiche am selben Tag `:2`, `:3`. Nicht ändern, sonst verlieren Rückfragen und „Weitergeben“ ihren
+  Bezug (Test `test_fristen_mit_fester_kennung`).
+- Karte: `_eintragAktionen(art, id)` unter jedem Dokument, Wissen-Eintrag und jeder Frist (Baustein „Weitergeben“,
+  darunter Antworten und „Frage an Claude“), `_eintrag`, `_dokumentZeilen`, `_fristZeilen`. Als Aufgabe aus einer Frist
+  (`_fristTermin`): Datum als Frist der Aufgabe, bei neuem Beitrag, Ablauf und Krypto (`FRIST_ALS_TERMIN`) als Termin
+  (`geplant`), schon vorbei → leer. Sprung aus der Prüfung zum Eintrag: `data-aktion="zu-eintrag"` → `_zuEintrag`
+  (kurz hervorgehoben mit `.ziel`).
+- Anweisung der Claude-Aufgabe (peBs Assistent, `anweisung/arbeitsanweisung.md`, Schritt Versicherungen): nennt
+  Dokumente und Wissen; Fristen deckt „bezug und allem dazu“ ab – die Anweisung ist fast voll, dafür nichts ergänzen.
+
+## „Als Aufgabe angelegt“ auf jedem Gerät (Baustein „Weitergeben“, ab 1.17.0)
+
+- Wunsch des Nutzers (8.12.2026): den Hinweis „Als Aufgabe angelegt: …“ auf jedem Gerät sehen, nicht nur auf dem, mit
+  dem die Aufgabe angelegt wurde. Der Baustein gibt beim Anlegen `verweis` (= `PebsWeitergeben.schluessel`) und Frist
+  bzw. Termin (`frist`, `geplant`, JJJJ-MM-TT) an peBs Familienaufgaben (ab 1.13.0); `verweiseLaden` holt
+  `familienaufgaben.verweise` für alle Karten der Seite (höchstens einmal je Minute, sofort nach dem Anlegen) und
+  ersetzt nur den Hinweis; `angelegt(k)`: Liste aus Familienaufgaben vor dem Speicher des Geräts, erledigt → „· erledigt“,
+  gelöscht → kein Hinweis. Gleich in allen peBs-Karten mit diesem Baustein – beim Übernehmen in neue Karten mitnehmen.
+  Beschreibung samt Abgleich für Karten mit älterem Baustein: CLAUDE.md im Repo peBs-ha_familytasks.
