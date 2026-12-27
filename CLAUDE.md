@@ -114,6 +114,9 @@
   `koordinator._belege_suchen`, Text über `async_text_holen`, Ausschnitt mit `ab`) – zeigt, was das Auslesen ergibt,
   ohne etwas zu speichern.
 - Tests: `tests/test_auslesen.py`, `tests/test_vertraege.py` (u. a. `test_dateiname_ascii`, `test_programm_aus_user_agent`).
+- Erklärt zugeklappt seit 1.32.2: „Wichtig zu wissen“ (Punkte „Doppelte Verträge“ und „Dateien aus Synology Drive
+  öffnen“), „So funktioniert's“ im Tab Dokumente (Zuordnen über die Nummer im Dateinamen, Öffnen über Namen und
+  Ordnerzeile samt Android-App, „Neu laden“, Drucken nur im Browser) und im Tab Prüfung (Punkt „Doppelte Verträge“).
 
 ## Bereiche und Zahlen in der Prüfung (ab 1.27.0)
 
