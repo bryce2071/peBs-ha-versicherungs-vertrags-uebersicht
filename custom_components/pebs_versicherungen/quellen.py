@@ -38,6 +38,7 @@ from .const import (
     WEBDAV_DOMAIN,
     ZEITLIMIT_S,
 )
+from .verbindung import nochmal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ def paperless_zugang(hass: HomeAssistant, wahl: str | None) -> dict[str, Any] | 
     return {"url": url, "token": token, "ssl": bool(d.get("verify_ssl", True)), "titel": e.title}
 
 
+@nochmal
 async def _json(session: Any, url: str, kopf: dict[str, str], params: dict[str, Any] | None = None) -> Any:
     async with asyncio.timeout(ZEITLIMIT_S):
         async with session.get(url, headers=kopf, params=params) as antwort:
@@ -182,41 +184,46 @@ def _propfind_lesen(xml_text: str) -> list[dict[str, Any]]:
     return aus
 
 
+@nochmal
+async def _propfind_text(session: Any, zugang: dict[str, Any], pfad: str) -> tuple[int, str]:
+    """PROPFIND (Tiefe 1) für einen Ordner: Status und Antworttext („“ bei Fehlern)."""
+    import aiohttp  # noqa: PLC0415
+
+    basis = urlsplit(zugang["url"])
+    koerper = ('<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/>'
+               '<d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>')
+    async with asyncio.timeout(ZEITLIMIT_S):
+        async with session.request("PROPFIND", f"{basis.scheme}://{basis.netloc}{quote(pfad + '/')}",
+                                   auth=aiohttp.BasicAuth(zugang["user"], zugang["pw"]), data=koerper,
+                                   headers={"Depth": "1", "Content-Type": "application/xml"}) as antwort:
+            return antwort.status, "" if antwort.status >= 400 else await antwort.text()
+
+
 async def webdav_liste(hass: HomeAssistant, zugang: dict[str, Any], ordner: list[str],
                        fehlend: list[str] | None = None) -> list[dict[str, Any]]:
     """PDF-/Textdateien und Finanzguru-Exporte unter den Ordnern (bis DRIVE_TIEFE Ebenen). Ordner, die es nicht (mehr)
     gibt, kommen nach ``fehlend`` – ein Fehler ist es erst, wenn keiner der Ordner da ist."""
-    import aiohttp  # noqa: PLC0415
-
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
-    auth = aiohttp.BasicAuth(zugang["user"], zugang["pw"])
-    basis = urlsplit(zugang["url"])
-    wurzel_pfad = basis.path.rstrip("/")
+    wurzel_pfad = urlsplit(zugang["url"]).path.rstrip("/")
     dateien: list[dict[str, Any]] = []
     gesehen: set[str] = set()
     weg: list[str] = []
     offen = [(("/" + o.strip().strip("/")) if o.strip() else "", 0) for o in ordner]
-    koerper = ('<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/>'
-               '<d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>')
     while offen and len(dateien) < DRIVE_MAX_DATEIEN:
         pfad, tiefe = offen.pop(0)
         voll = pfad if pfad.startswith(wurzel_pfad) and wurzel_pfad else wurzel_pfad + pfad
         if voll in gesehen:
             continue
         gesehen.add(voll)
-        url = f"{basis.scheme}://{basis.netloc}{quote(voll + '/')}"
-        async with asyncio.timeout(ZEITLIMIT_S):
-            async with session.request("PROPFIND", url, auth=auth, data=koerper,
-                                       headers={"Depth": "1", "Content-Type": "application/xml"}) as antwort:
-                if antwort.status in (401, 403):
-                    raise QuellenFehler("WebDAV lehnt den Zugang ab – Benutzer/Passwort der WebDAV-Integration prüfen.")
-                if antwort.status == 404:
-                    if tiefe == 0:
-                        weg.append(pfad)
-                    continue
-                if antwort.status >= 400:
-                    raise QuellenFehler(f"WebDAV antwortet mit Fehler {antwort.status} für „{pfad}“.")
-                text = await antwort.text()
+        status, text = await _propfind_text(session, zugang, voll)
+        if status in (401, 403):
+            raise QuellenFehler("WebDAV lehnt den Zugang ab – Benutzer/Passwort der WebDAV-Integration prüfen.")
+        if status == 404:
+            if tiefe == 0:
+                weg.append(pfad)
+            continue
+        if status >= 400:
+            raise QuellenFehler(f"WebDAV antwortet mit Fehler {status} für „{pfad}“.")
         for e in _propfind_lesen(text):
             if e["pfad"].rstrip("/") == voll.rstrip("/"):
                 continue
@@ -243,13 +250,8 @@ ORDNER_START = ("/home/Drive", "/home", "")
 
 async def webdav_ordner_finden(hass: HomeAssistant, zugang: dict[str, Any], max_abfragen: int = 80) -> list[str]:
     """Ordner mit passenden Namen suchen (Synology Drive: „Meine Dateien“ liegt unter /home/Drive)."""
-    import aiohttp  # noqa: PLC0415
-
     session = async_get_clientsession(hass, verify_ssl=zugang["ssl"])
-    auth = aiohttp.BasicAuth(zugang["user"], zugang["pw"])
-    basis = urlsplit(zugang["url"])
-    wurzel = basis.path.rstrip("/")
-    koerper = ('<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>')
+    wurzel = urlsplit(zugang["url"]).path.rstrip("/")
     gefunden: list[str] = []
     gesehen: set[str] = set()
     abfragen = 0
@@ -261,15 +263,11 @@ async def webdav_ordner_finden(hass: HomeAssistant, zugang: dict[str, Any], max_
                 continue
             gesehen.add(pfad)
             abfragen += 1
-            url = f"{basis.scheme}://{basis.netloc}{quote(pfad + '/')}"
             try:
-                async with asyncio.timeout(ZEITLIMIT_S):
-                    async with session.request("PROPFIND", url, auth=auth, data=koerper,
-                                               headers={"Depth": "1", "Content-Type": "application/xml"}) as antwort:
-                        if antwort.status >= 400:
-                            continue
-                        text = await antwort.text()
-            except (TimeoutError, aiohttp.ClientError):
+                status, text = await _propfind_text(session, zugang, pfad)
+            except TimeoutError:
+                continue
+            if status >= 400:
                 continue
             for e in _propfind_lesen(text):
                 kind = e["pfad"].rstrip("/")
@@ -288,6 +286,7 @@ async def webdav_ordner_finden(hass: HomeAssistant, zugang: dict[str, Any], max_
     return gefunden[:12]
 
 
+@nochmal
 async def webdav_datei(hass: HomeAssistant, zugang: dict[str, Any], pfad: str) -> bytes:
     """Inhalt einer Datei aus Synology Drive (WebDAV)."""
     import aiohttp  # noqa: PLC0415

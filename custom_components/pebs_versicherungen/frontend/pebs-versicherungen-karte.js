@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.32.0";
+const VERSION = "1.32.1";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -2575,6 +2575,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Befunde abhaken wie „Zu tun“ (neu in 1.30):</b> Befunde hakst du ab wie Aufgaben im peBs Assistenten: Kreis vor dem Titel oder Auswahl darunter – offen, zu prüfen, zu klären, wartet auf Antwort, später … (bis zu einem Tag), erledigt, nichts zu tun (früher „Ist so gewollt“), nein – mache ich nicht, ignoriert – mit „Rückgängig“. Zurückgestellte und erledigte stehen zugeklappt unter den offenen. Genauer im Tab „Prüfung“ unter „So funktioniert's“.",
       "<b>Im peBs Assistenten korrigieren</b> (neu in 1.28): Dort steht unter jedem Dokument „Verarbeitet und weitergeleitet an“. „Keine Versicherung“ nimmt ein Dokument heraus, „Anderer Vertrag“ ordnet es dem richtigen zu. Rückgängig geht an derselben Stelle.",
       "<b>Nach einem Neustart (neu in 1.26.2):</b> Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – ein paar Minuten danach ist alles aktuell. So hält das Einlesen den Start nicht auf.",
+      "<b>Verbindung getrennt (neu in 1.32.1):</b> Bricht die Verbindung zur NAS oder zu Paperless ab, wird es gleich noch zweimal versucht. Klappt es auch dann nicht, holt die Integration zehn Minuten später von selbst alles noch einmal, höchstens dreimal.",
       "<b>Sachliche Übersicht mit Quellen</b> – keine Versicherungs-, Anlage- oder Steuerberatung. Richtwerte und Steuerwerte stehen mit Stand und Quelle unter „Wissen“.",
       "Die Verträge entstehen von selbst aus den Dokumenten in Paperless-ngx und Synology Drive – Policen, Nachträge, Beitragsrechnungen, Übersichten wie „My AXA“ –, dazu Krypto aus der Coinbase-Integration und den Kaufbestätigungen per Mail. Gleiche Vertragsnummer heißt gleicher Vertrag; eigene Angaben gehen immer vor.",
       "Abbuchungen aus Kontoauszügen und dem Finanzguru-Export werden über die Vertragsnummer den Verträgen zugeordnet – so zeigt sich auch, ob ein alter Vertrag noch bezahlt wird.",

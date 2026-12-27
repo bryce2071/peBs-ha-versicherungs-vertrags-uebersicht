@@ -33,6 +33,7 @@ from . import (
     quellen,
     steuern,
     tarife,
+    verbindung,
     verbund,
     vertraege,
     wissen,
@@ -120,6 +121,8 @@ class Uebersicht:
         self.datei_abrufe: deque[dict[str, Any]] = deque(maxlen=20)
         self._sperre = asyncio.Lock()
         self._abmelden: list[Any] = []
+        self._nachholen_ab: Any = None  # Abruf nach einem Verbindungsabbruch (verbindung.py)
+        self._nachgeholt = 0
         self._krypto_timer: Any = None
         # Finanzguru-Export: nur im Speicher (Buchungen landen nicht im .storage), nach einem Neustart neu gelesen
         self.finanzguru: dict[str, Any] | None = None
@@ -177,13 +180,38 @@ class Uebersicht:
         for ab in self._abmelden:
             ab()
         self._abmelden.clear()
+        self._nachholen_weg()
         if self._krypto_timer:
             self._krypto_timer()
             self._krypto_timer = None
         await self.async_speichern()
 
     async def _zeitplan(self, _jetzt: Any = None) -> None:
-        await self.async_aktualisieren("Zeitplan", holen=True)
+        self._nachholen_weg()
+        self._nachgeholt = 0
+        await self._alles_holen("Zeitplan")
+
+    async def _alles_holen(self, grund: str) -> None:
+        """Quellen abrufen. War die NAS oder Paperless dabei nicht zu erreichen, in zehn Minuten noch einmal –
+        sonst bliebe es bis zum nächsten Zeitplan beim alten Stand."""
+        vorher = verbindung.ausfaelle()
+        await self.async_aktualisieren(grund, holen=True)
+        if verbindung.ausfaelle() == vorher or self._nachgeholt >= verbindung.NACHHOLEN_MAX:
+            return
+        if not self._abmelden:  # inzwischen beendet
+            return
+        self._nachgeholt += 1
+        self._nachholen_weg()
+        self._nachholen_ab = async_call_later(self.hass, verbindung.NACHHOLEN_S, self._nachholen)
+
+    async def _nachholen(self, _jetzt: Any = None) -> None:
+        self._nachholen_ab = None
+        await self._alles_holen("Nachgeholt nach Verbindungsabbruch")
+
+    def _nachholen_weg(self) -> None:
+        if self._nachholen_ab:
+            self._nachholen_ab()
+            self._nachholen_ab = None
 
     @callback
     def _krypto_neu(self, _event: Event) -> None:
@@ -281,7 +309,8 @@ class Uebersicht:
         return {"heute": self._heute(), "personen": anzeige, "krypto_bestand": bestand, "krypto_kurs_eur": kurs_eur,
                 "finanzguru": self.finanzguru, "kapital": kapital, "kapital_quelle": kapital_quelle,
                 # vor dem ersten Abruf nach dem Start fehlt der Finanzguru-Export noch: Zahlungen dann nicht beurteilen
-                "konto_laedt": not self.status.get("letzter_abruf"),
+                # (ebenso, wenn er nur wegen einer getrennten Verbindung fehlt)
+                "konto_laedt": not self.status.get("letzter_abruf") or self._export_fehlt(),
                 "haushalt": {"veranlagung": self.opt.get(CONF_VERANLAGUNG) or "zusammen",
                              "steuerberater": bool(self.opt.get(CONF_STEUERBERATER)),
                              "wohnflaeche": float(self.opt.get(CONF_WOHNFLAECHE) or 0) or None,
@@ -294,10 +323,21 @@ class Uebersicht:
 
     async def _holen(self, meldungen: list[str]) -> None:
         lesen, _anzeige = self._namen()
-        await self._paperless(lesen, meldungen)
-        await self._drive(lesen, meldungen)
-        await self._kontoauszuege_kapital()
-        await self._mails(meldungen)
+        for name, schritt in (("Paperless", lambda: self._paperless(lesen, meldungen)),
+                              ("Synology Drive", lambda: self._drive(lesen, meldungen)),
+                              ("peBs Kontoauszüge", self._kontoauszuege_kapital),
+                              ("Mails", lambda: self._mails(meldungen))):
+            try:
+                await schritt()
+            except Exception as err:  # noqa: BLE001 – eine Quelle soll die anderen nicht stoppen (ab 1.32.1)
+                _LOGGER.exception("Quelle fehlgeschlagen: %s", name)
+                meldungen.append(f"{name}: {err or type(err).__name__}")
+
+    def _export_fehlt(self) -> bool:
+        """Der Finanzguru-Export fehlt nur, weil Synology Drive nicht erreichbar war (ab 1.32.1)."""
+        q = self.status["quellen"]
+        return self.finanzguru is None and any((q.get(k) or {}).get("zustand") == "fehler"
+                                               for k in ("drive", "finanzguru"))
 
     async def _beleg_lesen(self, meta: dict[str, Any], text: str, lesen: dict[str, str]) -> dict[str, Any]:
         dok = {"id": meta["id"], "titel": meta.get("titel"), "datum": meta.get("datum"), "text": text,
@@ -366,8 +406,13 @@ class Uebersicht:
                     ordner = await quellen.webdav_ordner_finden(self.hass, zugang)
                 except Exception as err:  # noqa: BLE001 – Suche ist ein Komfort, kein Muss
                     meldungen.append(f"Synology Drive: Ordnersuche fehlgeschlagen ({err})")
-                    ordner = []
-                self.daten["drive_gefunden"] = {"zeit": dt_util.now().isoformat(timespec="seconds"), "ordner": ordner}
+                    ordner = list(gemerkt.get("ordner") or [])  # nicht merken – beim nächsten Abruf neu suchen
+                    if not ordner:
+                        self.status["quellen"]["drive"] = {"zustand": "fehler", "text": str(err)}
+                        return
+                else:
+                    self.daten["drive_gefunden"] = {"zeit": dt_util.now().isoformat(timespec="seconds"),
+                                                    "ordner": ordner}
             automatisch = True
             if not ordner:
                 self.status["quellen"]["drive"] = {"zustand": "keine passenden Ordner gefunden",

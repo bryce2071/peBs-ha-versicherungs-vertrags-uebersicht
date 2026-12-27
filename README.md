@@ -19,6 +19,9 @@ estimated saving. German user interface. Not financial, tax or insurance advice.
 > **Start von Home Assistant (ab 1.26.2):** Neu eingelesen wird erst, wenn Home Assistant fertig gestartet ist – so hält das
 > Einlesen den Start nicht auf. Ein paar Minuten danach ist alles aktuell.
 
+> **Verbindung getrennt (ab 1.32.1):** Trennt die NAS oder Paperless die Verbindung, wird es gleich noch zweimal versucht
+> und bei längerem Ausfall zehn Minuten später noch einmal (höchstens dreimal).
+
 ## Funktionen
 
 - **Dokumente lesen:** Volltextsuche in Paperless-ngx (Zugang aus der vorhandenen Integration), optional PDFs aus
