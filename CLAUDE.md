@@ -10,6 +10,11 @@
 - Nach dem Push auf `main` legt die Action „Release“ (`.github/workflows/release.yml`) Tag und GitHub-Release mit dieser Nummer an (ohne „v“, z. B. `1.0.0`). Die Commit-Texte seit dem letzten Release werden zu den Release-Notes, die Home Assistant im Update-Dialog zeigt – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert.
 - Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben.
 - In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-versicherungs-vertrags-bersicht/releases --jq '.[0].tag_name'`), dann im Marketplace `update_information` und `download` für dieses Repo, danach Home Assistant neu starten.
+- Andere Chats arbeiten parallel an diesem Repo: vor dem Push `git fetch`. Liegt `main` weiter, darauf rebasen und die
+  Nummer über den neuesten Tag heben (am 7.12.2026 wurde so aus 1.4.1 die 1.5.1, weil inzwischen 1.5.0 erschienen war).
+- Vor dem Neustart prüfen, ob gerade ein Update installiert wird oder ein Backup läuft (Wunsch des Nutzers) – dann warten
+  und Bescheid sagen. `ha_restart` antwortet oft mit „Bad Gateway“, obwohl der Neustart läuft: nicht wiederholen, ein,
+  zwei Minuten warten und mit dem Dienst `daten` (`teile: ["version"]`) prüfen, ob die neue Nummer läuft.
 
 ## Erklärungen in der Karte
 
@@ -19,6 +24,8 @@
 ## Datenschutz
 
 - Das Repo ist öffentlich: keine echten Vertragsnummern, Beiträge, Namen, Kennzeichen oder Dokumenttexte in Code, Tests oder Commits. Tests nutzen erfundene Beispiele.
+- Vor jedem Commit den Diff darauf prüfen – auch Commit-Texte und Testdaten, die aus echten Dokumenten abgeschrieben
+  sind. Am 7.12.2026 musste deshalb die Git-Historie neu geschrieben werden (1.3.2, alte Releases und Tags gelöscht).
 - Die Integration liest nur (Paperless, WebDAV, IMAP mit `readonly`/`BODY.PEEK`) und speichert keine Zugangsdaten.
 
 ## Aufbau
@@ -60,7 +67,49 @@
   überspringt fehlende Ordner (`fehlend`) – Fehler erst, wenn keiner da ist.
 - Rückfragen beantwortet die geplante Claude-Aufgabe des peBs Assistenten (Repo peBs-Assistent). Ändern sich die Dienste `offene_auftraege`, `dokument_lesen`, `auftrag_speichern` oder ihre Felder: `docs/rueckfragen-vorlage.md` und die Anweisung der eingerichteten Aufgaben (planmäßig und Sofort) mit anpassen. Die ganze Anweisung muss unter 20.000 Zeichen bleiben (der Editor auf claude.ai schneidet längere ab) – Ergänzungen knapp halten.
 - Ändert sich das Auslesen so, dass alte Ergebnisse falsch wären: `LESER_VERSION` in `const.py` erhöhen – dann werden alle Dokumente neu gelesen.
+  Das dauert lange und bremst Home Assistant spürbar (alle Texte aus Paperless und Drive neu holen) – nur erhöhen, wenn
+  alte Ergebnisse wirklich falsch wären; zum Ausprobieren den Dienst `probelauf` nehmen (siehe unten).
 - Zahlen in `wissen.py` (Richtwerte, Steuerwerte, Garantiezins, Verbraucherpreisindex) immer mit Quelle und Stand pflegen; Texte sachlich, keine Produktempfehlungen.
+
+## Dokumente, Dateien und doppelte Verträge (1.1.0 bis 1.5.1, Chat vom 7.12.2026)
+
+- Wünsche des Nutzers: „übernehmen“ nur, wenn man etwas geändert hat; AXA-Policen und -Auskünfte lesen; bei doppelten
+  Verträgen in den Kontoauszügen nachsehen, ob der ältere nicht mehr abgebucht wird – „dann wäre es ja gelöst“; im Tab
+  Dokumente klar sehen, wo noch etwas zu tun ist; Dateien aus Synology Drive schnell öffnen.
+- Zuordnen ohne lesbare Daten (1.1.0): `auslesen.nummern_im_titel` (Vertragsnummer im Titel bzw. Dateinamen, auch in
+  Teilstücken; seit 1.3.2 nicht mit einer Jahreszahl daneben verschmolzen) → `vertraege._ohne_daten_verknuepfen`.
+  Karte: „übernehmen“ erscheint erst, wenn die Auswahl geändert wurde.
+- AXA (1.1.0/1.2.0): Anker „(…versicherung) :“ für Policen; `auslesen._axa_auskunft` liest aus Auskunftsschreiben
+  Rückkaufswert und Darlehen (`_betraege_danach`); ein nur angebotenes Policendarlehen (`_DARLEHEN_ANGEBOT`) zählt nicht.
+- Kontoauszüge als PDF (1.2.0): `auslesen.kontoauszug_lesen`, Konto aus dem Dateinamen (`konto.konto_aus_titel`),
+  abgedeckte Zeiträume `konto.zeitraeume_zusammenlegen` – nur aus Konten mit Abbuchungen (1.3.1: jährliche Auszüge eines
+  Sparkontos verlängerten sonst die Abdeckung).
+- Doppelte Verträge (1.2.0–1.3.2): `konto._doppelte_pruefen` vergleicht je zwei laufende Verträge gleicher Art
+  (`_vergleichen`, Ergebnis in `v["konto_vergleich"]`: `beendet` – der ältere wurde zu einem abgedeckten Termin nicht
+  mehr abgebucht –, `offen` – Auszüge reichen nicht –, `beide` – beide werden abgebucht –, `nur_alt` – nur der ältere).
+  Bei `beendet` Status „beendet“ und Nachfolger/Vorgänger, nie gegen eine eigene Statusangabe. Texte schreibt
+  `konto.hinweise` (nach dem Benennen, mit Namen); `pruefung._konto_hinweise` hängt sie an die Befunde „doppelt“.
+- Tab Dokumente (1.3.0): `_dokStatus` – grüner Haken = zugeordnet, nichts offen; rotes Ausrufezeichen = Entscheidung
+  nötig, mit Grund; offene oben, ihre Zahl rot am Tab; bei Drive-Dateien der Ordner (`_ordner`).
+- Dateien aus Synology Drive öffnen (1.4.0/1.5.1): `datei.py` – Ansicht `/api/pebs_versicherungen/datei/<Kurzform>[/<Name>]`
+  mit `requires_auth`, nur für Administratoren und nur für `drive:`-Schlüssel aus `daten["belege"]` (kein freier Zugriff
+  auf die NAS); holt die Datei mit dem WebDAV-Zugang. Kurzform = `vertraege.datei_id` (base64url), der Name dahinter ist
+  nur für Downloads (Karte: `sicherName`); `Content-Disposition` mit ASCII-`filename` (`vertraege.dateiname_ascii`) und
+  `filename*`. Karte: `_linksSignieren` (WS `auth/sign_path`, `LINK_GUELTIG_S` = 6 h, nur für Administratoren),
+  Links an Titel (`_dateiTitel`) und Ordnerzeile (`_dateiPfad`). `_dateiOeffnen`: im Browser normaler Link in neuem Tab;
+  in der Android-App (`window.externalApp` bzw. User-Agent „Home Assistant/“) `location.assign` – ein Link mit
+  `target="_blank"` tat dort nichts; die App gibt die Adresse an den Browser weiter bzw. lädt die Datei herunter.
+- Diagnose dazu: `datei_abrufe` (letzte 20 Abrufe: Zeit, Programm, Ergebnis – ohne Dateinamen) im Dienst `daten` und in
+  der Diagnose; `vertraege.programm` erkennt App, Browser und Download-Manager am User-Agent. Passiert beim Öffnen
+  nichts: zeigt, ob und womit die Datei abgerufen wurde.
+- Versionshinweis (1.5.1): `_versionHinweis` vergleicht `daten.version` mit der Kartenversion – „Neu laden“, wenn noch eine
+  alte Karte läuft, „Home Assistant neu starten“, wenn die Integration älter ist. Drucken meldet sich in der App, statt
+  still nichts zu tun (`window.open` liefert dort nichts).
+- Dienste für Claude (1.4.0): `daten` mit `teile` (Schlüssel, auch `status.zustand`) und `felder` (`__init__._auswahl`)
+  für kleine Abfragen; `probelauf` mit `text` oder `dokument` (Schlüssel bzw. Suche in den gelesenen Belegen,
+  `koordinator._belege_suchen`, Text über `async_text_holen`, Ausschnitt mit `ab`) – zeigt, was das Auslesen ergibt,
+  ohne etwas zu speichern.
+- Tests: `tests/test_auslesen.py`, `tests/test_vertraege.py` (u. a. `test_dateiname_ascii`, `test_programm_aus_user_agent`).
 
 ## Bereiche und Zahlen in der Prüfung (ab 1.27.0)
 
