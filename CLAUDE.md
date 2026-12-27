@@ -125,3 +125,18 @@
   „heute“ oder „vor 5 Min.“. `zeit` ist der letzte gelungene Abruf der Integration; lädt der Knopf nur die Ansicht neu,
   der Zeitpunkt dieses Ladens. Nach dem Aktualisieren muss dort die neue Zeit stehen.
 - `pebsStand` steht direkt hinter `PebsAktualisieren` und ist in allen peBs-Karten gleich.
+
+## „Antworten“ unter Claudes Antwort (ab 1.26.0, eigene Rückfragen)
+
+- Wunsch des Nutzers (20.12.2026): direkt unter Claudes Antwort antworten können, ohne woandershin zu springen.
+- Die Karte hat eigene Rückfragen (kein „Claude fragen“ im Baustein „Weitergeben“). „Antworten“ steht unter der
+  letzten Rückfrage zu einem Bezug, wenn sie beantwortet ist (`_antwortenMoeglich`); das Feld (`_antwortFormHtml(x,
+  platz)`) öffnet sich nur dort, wo getippt wurde – Schlüssel „Ort|Rückfrage“ in `_antwortAuf` (Ort „oben“ = Kasten
+  „Rückfragen an Claude“ in der Prüfung, sonst der Tab), Entwurf unter `antwort:<Ort>:<id>`. Gesendet wird wie
+  „Rückfrage an Claude“ (`_fragen` mit `data-auf`/`data-ort`, Dienst `auftrag` mit aktion neu zum selben Bezug);
+  Claude bekommt die letzten Fragen und Antworten zum Bezug als `frueher`. Hilfe: „Wichtig zu wissen“ und „So
+  funktioniert's“ der Prüfung.
+- Von 1.23.0 bis 1.25.0 gab es zwei Methoden `_antwortKnoepfe` (Rückfragen und Befunde) – die zweite ersetzte still
+  die erste, und unter Claudes Antworten stand „Antwort zurücksetzen“ statt Kopieren, Teilen, Als Aufgabe. Ab 1.26.0
+  heißt die für Befunde `_befundAntwortKnoepfe`; `tests/test_paket.py::test_karte_ohne_doppelte_methoden` prüft jede
+  Klasse der Karte auf doppelte Namen.
