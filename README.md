@@ -124,7 +124,7 @@ estimated saving. German user interface. Not financial, tax or insurance advice.
   über den Aufgaben) und allgemein (oben in der
   Prüfung) eine Frage oder einen Auftrag an Claude stellen – sofort, in 1–12 Stunden, heute Mittag, heute Abend,
   morgen früh oder mit dem nächsten geplanten Lauf. Beantwortet wird sie von der geplanten Claude-Aufgabe des
-  [peBs Assistenten](https://github.com/bryce2071/peBs-Assistent) (ohne eigene Aufgabe und ohne eigenen Token; den
+  [peBs Assistenten](https://github.com/bryce2071/peBs-ha-assistent) (ohne eigene Aufgabe und ohne eigenen Token; den
   Sofort-Start übernimmt der Assistent ab 1.4.0 mit `pebs_assistent.claude_starten` – mit Sammelpause und erst nach
   einem gerade laufenden Lauf). Claude liest dafür die Vertragsdaten, Preisverlauf, Abbuchungen und bei
   Bedarf die Vertragsdokumente, sucht in peBs Kontoauszüge und Paperless und schlägt allgemeines Wissen nach – nur
@@ -152,7 +152,7 @@ estimated saving. German user interface. Not financial, tax or insurance advice.
 - **Freistellungsaufträge (eigener Tab):** Je Sparer-Pauschbetrag („Topf“) – Ehepaar gemeinsam 2.000 €, jedes Kind
   bzw. jede weitere Person 1.000 € – die Aufträge je Bank, die Kapitalerträge (Zinsen, Dividenden, Ausschüttungen) und
   die einbehaltene Kapitalertragsteuer je Jahr. Die Erträge kommen aus dem Finanzguru-Export bzw. aus
-  [peBs Kontoauszüge](https://github.com/bryce2071/peBs-kontoauszuege) (Dienst `buchungen`, nur lesend), Erträge laut
+  [peBs Kontoauszüge](https://github.com/bryce2071/peBs-ha-kontoauszuege) (Dienst `buchungen`, nur lesend), Erträge laut
   Jahressteuerbescheinigung lassen sich von Hand eintragen und gehen vor. Wem ein Konto gehört, zeigt der Kontoname
   (Vornamen); wer zum Ehepaar gehört und wer einen eigenen Pauschbetrag hat, lässt sich festlegen.
   **Passt noch alles?** prüft je Bank: Steuer einbehalten ohne Auftrag oder trotz Auftrag, Auftrag zu klein, fast

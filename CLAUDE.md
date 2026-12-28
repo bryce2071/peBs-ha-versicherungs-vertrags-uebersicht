@@ -2,6 +2,8 @@
 
 ## Versionsnummern und Releases
 
+- Umbenannt am 28.12.2026: Das Repo hieß bis dahin `peBs-versicherungs-vertrags-bersicht`. GitHub leitet alte Adressen weiter; der Marketplace
+  behält in Home Assistant Ordner, Domain und Karten-Adresse unverändert – dort heißt also nichts neu.
 - Jede Änderung an `custom_components/` bekommt eine neue Versionsnummer `x.y.z`: Fehlerbehebung → z, neue Funktion → y, große Umstellung → x.
 - Die Nummer steht an diesen Stellen und muss überall gleich sein (der Test `tests/test_paket.py` prüft das):
   - `custom_components/pebs_versicherungen/manifest.json` („version“)
@@ -9,7 +11,7 @@
   - `custom_components/pebs_versicherungen/frontend/pebs-versicherungen-karte.js` (`VERSION`)
 - Nach dem Push auf `main` legt die Action „Release“ (`.github/workflows/release.yml`) Tag und GitHub-Release mit dieser Nummer an (ohne „v“, z. B. `1.0.0`). Die Commit-Texte seit dem letzten Release werden zu den Release-Notes, die Home Assistant im Update-Dialog zeigt – deshalb als Betreff „x.y.z: Was ist neu“ und darunter kurz auf Deutsch, was sich ändert.
 - Ohne neue Nummer gibt es kein Release, und der Marketplace in Home Assistant bietet kein Update an; die Action schlägt dann fehl. Tags und Releases nicht von Hand anlegen oder verschieben.
-- In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-versicherungs-vertrags-bersicht/releases --jq '.[0].tag_name'`), dann im Marketplace `update_information` und `download` für dieses Repo, danach Home Assistant neu starten.
+- In Home Assistant installieren: warten, bis GitHub das Release in der Liste zeigt (`gh api repos/bryce2071/peBs-ha-versicherungs-vertrags-uebersicht/releases --jq '.[0].tag_name'`), dann im Marketplace `update_information` und `download` für dieses Repo, danach Home Assistant neu starten.
 - Andere Chats arbeiten parallel an diesem Repo: vor dem Push `git fetch`. Liegt `main` weiter, darauf rebasen und die
   Nummer über den neuesten Tag heben (am 7.12.2026 wurde so aus 1.4.1 die 1.5.1, weil inzwischen 1.5.0 erschienen war).
 - Vor dem Neustart prüfen, ob gerade ein Update installiert wird oder ein Backup läuft (Wunsch des Nutzers) – dann warten
@@ -69,7 +71,7 @@
   Strom & Wasser – dort mitziehen) fragt `pebs_ordnerstruktur.ablageorte` nach den Ordnern der Themen in
   `const.DRIVE_THEMEN`; eingetragene Ordner kommen dazu, die eigene Namenssuche nur ohne beides. `quellen.webdav_liste`
   überspringt fehlende Ordner (`fehlend`) – Fehler erst, wenn keiner da ist.
-- Rückfragen beantwortet die geplante Claude-Aufgabe des peBs Assistenten (Repo peBs-Assistent). Ändern sich die Dienste `offene_auftraege`, `dokument_lesen`, `auftrag_speichern` oder ihre Felder: `docs/rueckfragen-vorlage.md` und die Anweisung der eingerichteten Aufgaben (planmäßig und Sofort) mit anpassen. Die ganze Anweisung muss unter 20.000 Zeichen bleiben (der Editor auf claude.ai schneidet längere ab) – Ergänzungen knapp halten.
+- Rückfragen beantwortet die geplante Claude-Aufgabe des peBs Assistenten (Repo peBs-ha-assistent). Ändern sich die Dienste `offene_auftraege`, `dokument_lesen`, `auftrag_speichern` oder ihre Felder: `docs/rueckfragen-vorlage.md` und die Anweisung der eingerichteten Aufgaben (planmäßig und Sofort) mit anpassen. Die ganze Anweisung muss unter 20.000 Zeichen bleiben (der Editor auf claude.ai schneidet längere ab) – Ergänzungen knapp halten.
 - Ändert sich das Auslesen so, dass alte Ergebnisse falsch wären: `LESER_VERSION` in `const.py` erhöhen – dann werden alle Dokumente neu gelesen.
   Das dauert lange und bremst Home Assistant spürbar (alle Texte aus Paperless und Drive neu holen) – nur erhöhen, wenn
   alte Ergebnisse wirklich falsch wären; zum Ausprobieren den Dienst `probelauf` nehmen (siehe unten).
@@ -264,7 +266,7 @@ Gelten weiter; beim Umbau von `auslesen.py`/`vertraege.py` erhalten (Tests in `t
 
 ## Korrigieren aus dem peBs Assistenten (ab 1.28.0)
 
-- Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-Assistent, Punkt 9; `aktion` stand | weg | zurueck |
+- Dienst `verbund_korrektur` (Vertrag: `docs/verbund.md` im Repo peBs-ha-assistent, Punkt 9; `aktion` stand | weg | zurueck |
   aendern | annehmen, `paperless_id`/`dokument`, `id`, `wert`). „Keine Versicherung“ nimmt ein Dokument heraus, „Anderer Vertrag“ ordnet es dem richtigen zu. Code: `koordinator.async_verbund_korrektur`: `zuordnung` „ignorieren“ bzw. Vertrag, die frühere Zuordnung in `zuordnung_vorher`.
   Die Karte des Assistenten zeigt die Knöpfe unter „Verarbeitet und weitergeleitet an“ – ändern sich Felder, dort mitziehen.
 
@@ -277,7 +279,7 @@ Gelten weiter; beim Umbau von `auslesen.py`/`vertraege.py` erhalten (Tests in `t
     (nebeneinander, am Handy untereinander). Nur dann eine Aufgabe.
   - Anderes Datum, anderer Betrag, andere Nummer oder eine andere Person im Haushalt: kein Doppel, keine Frage.
 - Dokumente (Paperless, Synology Drive) prüft und löscht nur peBs Assistent; hier geht es um die eigenen Einträge.
-  Vorbild: Repo peBs-Assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
+  Vorbild: Repo peBs-ha-assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
   `_dubletteFrageHtml` (dort in der CLAUDE.md: „Dubletten ab“).
 - Diese Regel ist hier nur festgehalten. Was es in dieser Integration schon gegen Doppeltes gibt, steht oben; bei der
   nächsten passenden Änderung angleichen. Verlangt eine Regel oben ausdrücklich ein OK vor dem Löschen, vorher fragen.

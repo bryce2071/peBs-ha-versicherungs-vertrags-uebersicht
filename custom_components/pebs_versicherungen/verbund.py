@@ -1,6 +1,6 @@
 """peBs-Verbund (ab 1.25.0): Befunde für die Zentrale im peBs Assistenten (ab 1.69.0) – ohne Home Assistant.
 
-Beschreibung des Verbunds: ``docs/verbund.md`` im Repo peBs-Assistent. Die Zentrale holt die Befunde über den Dienst
+Beschreibung des Verbunds: ``docs/verbund.md`` im Repo peBs-ha-assistent. Die Zentrale holt die Befunde über den Dienst
 ``verbund_eintraege``, meldet Antworten aus anderen Integrationen über ``verbund_status`` und sucht über
 ``verbund_suchen`` Verträge zu Bezügen anderer Integrationen (Vertragsnummer, Paperless-Dokument).
 

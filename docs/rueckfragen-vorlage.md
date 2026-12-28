@@ -7,7 +7,7 @@ Vertrag bzw. den Zahlen zu Steuer, Freistellungsaufträgen oder Krypto, zu einer
 Aufgabe mit den übrigen Aufgaben und den Verträgen dazu – „bezug und allem dazu“ in der Anweisung deckt das ab)
 beantwortet die
 geplante Claude-Aufgabe des **peBs Assistenten** – dieselbe, die dort die Dokumente auswertet und dessen eigene
-Rückfragen beantwortet (Vorlage: `docs/auswertung-vorlage.md` im Repository peBs-Assistent). Eine eigene Aufgabe oder
+Rückfragen beantwortet (Vorlage: `docs/auswertung-vorlage.md` im Repository peBs-ha-assistent). Eine eigene Aufgabe oder
 ein eigener Token ist nicht nötig:
 
 - **Sofort:** Die Integration bittet den Assistenten über `pebs_assistent.claude_starten` (ab peBs Assistent 1.4.0),
