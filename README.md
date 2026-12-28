@@ -137,7 +137,7 @@ estimated saving. German user interface. Not financial, tax or insurance advice.
 - **Antwort weitergeben:** Unter jeder Antwort **Kopieren** (nur die Antwort – auch ohne HTTPS), **Teilen** (Frage,
   Antwort und Quellen an eine App; in der Android-App von Home Assistant über die Android-Auswahl, im Browser über
   die Teilen-Funktion des Systems, sonst wird kopiert) und **Als Aufgabe**: Das Formular von
-  [peBs Familienaufgaben](https://github.com/bryce2071/peBs-ha_familytasks) (ab 1.10.0) öffnet sich über der Karte,
+  [peBs Familienaufgaben](https://github.com/bryce2071/peBs-ha-familienaufgaben) (ab 1.10.0) öffnet sich über der Karte,
   vorausgefüllt mit Befund bzw. Vertrag, Frage, kompletter Antwort, Vorschlägen und Quellen – ergänzen, speichern.
   Danach steht unter der Antwort ein Link, der direkt zur Aufgabe springt.
 - **Dokument oder Wissen weitergeben:** Jedes Dokument hat dieselben Knöpfe **Kopieren**, **Teilen** (weiterleiten
