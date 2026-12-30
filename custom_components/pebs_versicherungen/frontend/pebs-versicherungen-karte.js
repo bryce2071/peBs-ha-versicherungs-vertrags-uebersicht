@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.32.5";
+const VERSION = "1.33.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -1030,6 +1030,57 @@ const pebsStand = (zeit) => {
   return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
 };
 // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
+
+// ------------------------------------------------------------------ Auswahllisten von A bis Z (gleich in allen peBs-Karten)
+// Regel des Nutzers (30.12.2026): Auswahllisten sind alphabetisch von A bis Z sortiert – deutsch, Groß/klein egal, Umlaute
+// beim Grundbuchstaben, Zahlen nach ihrem Wert. Sortiert werden alle <datalist> (Vorschläge beim Tippen) und jedes
+// <select> mit dem Attribut data-pebs-az. Oben bleiben Einträge mit leerem Wert („alle“, „automatisch“, „bitte wählen“),
+// unten Einträge zum Neuanlegen (Wert beginnt mit „+“ oder „__“, oder ist „-“). Die Auswahl bleibt erhalten. Kein
+// data-pebs-az bekommen Listen mit eigener Reihenfolge: Zeiträume, Jahre, Sortierung, Zustand, Einheiten, Stufen.
+// Eine <datalist> mit eigener Reihenfolge bekommt data-pebs-az="aus".
+// Einbinden: PebsAz.anbinden(shadowRoot) – auch für Fenster mit eigener Wurzel; mehrfaches Anbinden schadet nicht.
+class PebsAz {
+  static vergleich(a, b) {
+    return String(a ?? "").localeCompare(String(b ?? ""), "de", { sensitivity: "base", numeric: true });
+  }
+
+  static ordnen(wurzel) {
+    for (const liste of wurzel.querySelectorAll("select[data-pebs-az], datalist")) {
+      if (liste.getAttribute("data-pebs-az") === "aus") continue;
+      const wahl = liste.tagName === "SELECT";
+      const vorher = wahl ? liste.value : null;
+      let bewegt = false;
+      for (const eltern of [liste, ...liste.querySelectorAll("optgroup")]) {
+        const alt = [...eltern.children].filter((o) => o.tagName === "OPTION");
+        if (alt.length < 2) continue;
+        const neu = alt.map((o, i) => {
+          const wert = o.hasAttribute("value") ? o.getAttribute("value") : o.textContent.trim();
+          const rang = !wahl ? 1 : wert === "" ? 0 : /^(\+|__)|^-$/.test(wert) ? 2 : 1;
+          return { o, i, rang, text: (wahl ? o.textContent : wert || o.textContent).trim() };
+        }).sort((a, b) => a.rang - b.rang || (a.rang === 1 ? PebsAz.vergleich(a.text, b.text) : 0) || a.i - b.i).map((x) => x.o);
+        if (neu.every((o, i) => o === alt[i])) continue;
+        const platz = alt.map((o) => { const p = document.createComment(""); eltern.replaceChild(p, o); return p; });
+        platz.forEach((p, i) => eltern.replaceChild(neu[i], p));
+        bewegt = true;
+      }
+      if (bewegt && wahl && liste.value !== vorher) liste.value = vorher;
+    }
+  }
+
+  static anbinden(wurzel) {
+    if (!wurzel || PebsAz.gebunden.has(wurzel) || typeof MutationObserver === "undefined") return;
+    PebsAz.gebunden.add(wurzel);
+    const beobachter = new MutationObserver(() => lauf());
+    const lauf = () => {
+      beobachter.disconnect(); // das eigene Umsortieren nicht wieder beobachten
+      try { PebsAz.ordnen(wurzel); } catch (_e) { /* eine Liste, die sich nicht sortieren lässt, bleibt, wie sie ist */ }
+      beobachter.observe(wurzel, { childList: true, subtree: true });
+    };
+    lauf();
+  }
+}
+PebsAz.gebunden = new WeakSet();
+// ------------------------------------------------------------------ Ende „Auswahllisten von A bis Z“
 
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
@@ -2262,6 +2313,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+    PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     PebsAktualisieren.anbinden(this.shadowRoot); // animierte Aktualisieren-Knöpfe
     this._tab = "uebersicht";
     this._offen = new Set();
@@ -2619,6 +2671,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Freistellungsaufträge aufklappen:</b> In jeder Kachel (Ehepaar, Kinder) lässt sich aufklappen, wie sich die Summe der Aufträge auf die Banken verteilt, woraus sich Erträge, Steuer und Erwartung zusammensetzen (je Bank und Konto, mit den Buchungen des Jahres) und unter „So verteilen“ Schritt für Schritt, welche Bank welchen Auftrag bekommt, wer unterschreibt und was sich an Steuer aus früheren Jahren zurückholen lässt. „So verteilen“ ist aufgeklappt, sobald etwas zu tun ist; was du auf- oder zuklappst, bleibt so.",
       "<b>Speichern:</b> Der gedrückte Knopf (Speichern, Anlegen, Notiz speichern) blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
+      "<b>Auswahllisten von A bis Z (neu in 1.33):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Zuletzt aktualisiert (neu in 1.29):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
       "<b>Aktualisieren:</b> Drückst du oben „Aktualisieren“, dreht sich das ⟳ und ein Lichtstreifen läuft über den Knopf („Wird aktualisiert …“), bis alle Dokumente neu geholt und geprüft sind. Danach steht dort kurz „Aktualisiert“ mit ✓ (grün) – klappt es nicht, „Nicht aktualisiert“ (rot) mit dem Grund darunter. Holt die Integration gerade von selbst Dokumente (Zeitplan), dreht sich der Knopf ebenfalls.",
@@ -3751,8 +3804,8 @@ class PebsVersicherungenKarte extends HTMLElement {
     if (f.kategorie) liste = liste.filter((v) => v.kategorie === f.kategorie);
     const filter = `<div class="filter">
       <select data-filter="status"><option value="laufend" ${f.status === "laufend" ? "selected" : ""}>laufend</option><option value="alle" ${f.status === "alle" ? "selected" : ""}>alle</option>${Object.entries(STATUS_TEXT).map(([k, t]) => `<option value="${k}" ${f.status === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-      <select data-filter="person"><option value="">alle Personen</option>${personen.map((p) => `<option value="${esc(p.id)}" ${f.person === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="haushalt" ${f.person === "haushalt" ? "selected" : ""}>ohne Person</option></select>
-      <select data-filter="kategorie"><option value="">alle Kategorien</option>${KAT_REIHE.map((k) => `<option value="${k}" ${f.kategorie === k ? "selected" : ""}>${esc(this._katName(k))}</option>`).join("")}</select>
+      <select data-pebs-az data-filter="person"><option value="">alle Personen</option>${personen.map((p) => `<option value="${esc(p.id)}" ${f.person === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="haushalt" ${f.person === "haushalt" ? "selected" : ""}>ohne Person</option></select>
+      <select data-pebs-az data-filter="kategorie"><option value="">alle Kategorien</option>${KAT_REIHE.map((k) => `<option value="${k}" ${f.kategorie === k ? "selected" : ""}>${esc(this._katName(k))}</option>`).join("")}</select>
       <span class="anzahl">${liste.length} Verträge · ${eur0(liste.reduce((a, v) => a + (v.jahresbeitrag_laufend || 0), 0))}/Jahr</span></div>`;
     const zeilen = liste.map((v) => this._vertragZeile(v)).join("");
     const czDa = this._czIds(...liste.map((v) => `vertrag:${v.id}`));
@@ -4036,7 +4089,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const sparten = Object.entries(this._d.sparten || {});
     return `<form data-form="anlegen" class="formular">
       <label>Name<input name="name" placeholder="z. B. Tagesgeld, Privathaftpflicht"></label>
-      <label>Art<select name="sparte">${sparten.map(([k, t]) => `<option value="${k}" ${k === sparteVorgabe ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+      <label>Art<select data-pebs-az name="sparte">${sparten.map(([k, t]) => `<option value="${k}" ${k === sparteVorgabe ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
       <label>Versicherer/Anbieter<input name="versicherer"></label>
       <label>Bank (bei Konten)<input name="bank"></label>
       <label>Beitrag bzw. Sparrate (€)<input name="beitrag" inputmode="decimal"></label>
@@ -4661,7 +4714,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const personen = (fs.personen || []).map((p) => {
       const gewaehlt = typeof eingabe[p.id] === "object" ? eingabe[p.id]?.rolle || "" : eingabe[p.id] || "";
       const jetzt = { paar: "Ehepaar", eigen: "eigener Pauschbetrag", aus: "nicht berücksichtigt" }[p.rolle] || p.rolle;
-      return `<div class="fsa-person"><span><b>${esc(p.name || p.id)}</b><br><small>${esc(jetzt)}${p.auto && p.grund ? ` – ${esc(p.grund)}` : ""}</small></span><select data-rolle="${esc(p.id)}">${Object.entries(rollen).map(([k, t]) => `<option value="${k}" ${k === gewaehlt ? "selected" : ""}>${esc(k ? t : `${t} (${jetzt})`)}</option>`).join("")}</select></div>`;
+      return `<div class="fsa-person"><span><b>${esc(p.name || p.id)}</b><br><small>${esc(jetzt)}${p.auto && p.grund ? ` – ${esc(p.grund)}` : ""}</small></span><select data-pebs-az data-rolle="${esc(p.id)}">${Object.entries(rollen).map(([k, t]) => `<option value="${k}" ${k === gewaehlt ? "selected" : ""}>${esc(k ? t : `${t} (${jetzt})`)}</option>`).join("")}</select></div>`;
     }).join("");
     const inhaber = fs.inhaber || [];
     const banken = [...new Set(inhaber.flatMap((i) => (i.banken || []).map((b) => b.bank_name)))];
@@ -4669,7 +4722,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     return `<h3>Einstellungen und Daten</h3>
       <details><summary>Personen zuordnen (${(fs.personen || []).length})</summary><div class="klein">Ein Ehepaar teilt sich den Pauschbetrag, Kinder haben einen eigenen. Erkannt wird das an den Kontonamen; hier lässt es sich festlegen.</div><div class="fsa-personen">${personen || '<div class="leer klein">In der Integration sind keine Personen eingerichtet.</div>'}</div></details>
       <details><summary>Kapitalerträge von Hand eintragen (z. B. Jahressteuerbescheinigung)</summary>
-        <form data-form="ertrag" class="formular reihe"><label>Für<select name="fuer">${inhaber.map((i) => `<option value="${esc(this._fsaFuer(i))}">${esc(i.name)}</option>`).join("")}</select></label><label>Bank<input name="bank" list="fsa-banken-alle"></label><label>Jahr<input name="jahr" inputmode="numeric" value="${fs.jahr - 1}"></label><label>Erträge (€)<input name="betrag" inputmode="decimal"></label><label>Steuer einbehalten (€)<input name="steuer" inputmode="decimal"></label><button class="knopf" type="submit">Speichern</button></form>
+        <form data-form="ertrag" class="formular reihe"><label>Für<select data-pebs-az name="fuer">${inhaber.map((i) => `<option value="${esc(this._fsaFuer(i))}">${esc(i.name)}</option>`).join("")}</select></label><label>Bank<input name="bank" list="fsa-banken-alle"></label><label>Jahr<input name="jahr" inputmode="numeric" value="${fs.jahr - 1}"></label><label>Erträge (€)<input name="betrag" inputmode="decimal"></label><label>Steuer einbehalten (€)<input name="steuer" inputmode="decimal"></label><button class="knopf" type="submit">Speichern</button></form>
         <datalist id="fsa-banken-alle">${banken.map((b) => `<option value="${esc(b)}">`).join("")}</datalist>
         <div class="klein">Gehen vor den Buchungen – für Banken, die Finanzguru nicht kennt, oder wenn die Jahressteuerbescheinigung anders rechnet.</div></details>
       ${konten.length ? `<details><summary>Konten mit Kapitalerträgen (${konten.length})</summary>${this._tabelleOffen(["Konto", "Bank", "Person", `Erträge ${fs.jahr - 1}`, `Erträge ${fs.jahr}`, `Steuer ${fs.jahr - 1}`, `Steuer ${fs.jahr}`, "Kontostand"], konten)}</details>` : ""}`;
