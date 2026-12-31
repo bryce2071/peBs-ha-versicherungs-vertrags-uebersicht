@@ -21,6 +21,7 @@
 ## Erklärungen in der Karte
 
 - Jede neue oder geänderte Funktion auch in den zugeklappten Erklärungen der Karte beschreiben – „Wichtig zu wissen“ (`_hilfeAllgemein`) und „So funktioniert's“ des betroffenen Tabs (`_hilfeTab`) –, damit man sie später nachlesen kann.
+- Seit 1.34.0 stehen alle Erklärungen nur noch hinter dem Fragezeichen über der Karte (siehe „Fragezeichen und Zahnrad“) – nicht wieder in den Tab bauen.
 - Auf jeder beteiligten Seite: Nutzt eine Funktion eine andere Integration (z. B. „Als Aufgabe“ → peBs Familienaufgaben), auch dort in deren Karte erklären.
 
 ## Datenschutz
@@ -412,3 +413,25 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Neue Auswahllisten mit Namen (Personen, Kategorien, Konten, Gruppen …) immer mit `data-pebs-az` anlegen. Vorbild für
   Sortieren schon beim Erzeugen: peBs Geräteverwaltung (`az`, `azPaare`). Erklärt zugeklappt in der Hilfe der Karte
   („Auswahllisten von A bis Z“).
+
+## Fragezeichen und Zahnrad (ab 1.34.0, gemeinsamer Baustein `PebsLeiste`)
+
+- Regel des Nutzers für alle peBs-Karten (30.12.2026, Muster: peBs FRITZ!Box-Infos 1.14.0): Erklärungen stehen nur hinter
+  einem Fragezeichen, Einstellungen nur hinter einem Zahnrad – beide rechts außen in einer schmalen Zeile über der Karte.
+  Der Bereich geht direkt darunter auf: Erklärungen grün umrandet, Einstellungen blau (`#1976d2`), Kopf- und Fußzeile in
+  der Rahmenfarbe, beide schließen auf ganzer Breite; Abschnitte als Balken („Zum Reiter …“ – nur der offene –, „Allgemein“).
+- Bausteine `PebsKlappen` und `PebsLeiste` (Blöcke „Auf- und Zuklappen“ und „Fragezeichen und Zahnrad (gleich in allen
+  peBs-Karten)“, unverändert aus peBs Familienaufgaben 1.25.0, Stand wie peBs-ha-youtube 1.26.5) stehen nach
+  „Auswahllisten von A bis Z“. `PebsKlappen.anbinden(shadowRoot)` im Konstruktor – gilt für jedes `<details>` der Karte;
+  keine eigene `summary::after`-Gestaltung, kein eigener Pfeil in `_hilfe`.
+- In dieser Karte: `_render()` ruft nach `shadowRoot.innerHTML = …` `_plZeichnen()`: `hilfe` = [„Zum Reiter „…““,
+  `_hilfeTab(tab)`], [„Allgemein“, `_hilfeAllgemein()`], `neu` = `_render`. Der Zustand offen/zu der Erklärungen bleibt
+  über `_merkerEinrichten` (`data-hilfe`).
+- Eigene Einstellungen hat die Karte nicht: kein `einst`. `pebsEinstellungenPlatz()` = `PebsLeiste.platz(this)` – das
+  Zahnrad erscheint nur, wenn „peBs Menü-Zahlen“ Schalter für die Karte hat. Beim Drucken ist `#pl` ausgeblendet.
+- Bewusst im Tab geblieben (Daten bzw. Nachschlagewerte, keine Erklärung der Karte): „Einstellungen und Daten“ der
+  Freistellungsaufträge (`_fsaEinstellungen`: Personen zuordnen, Kapitalerträge von Hand, Konten) und „Regeln und aktuelle
+  Werte“ (`fsa-wissen`). Offen, ob der Nutzer `_fsaEinstellungen` hinter dem Zahnrad haben will (31.12.2026 gefragt).
+- Geprüft am 31.12.2026 im Test-Browser (echtes Chrome) nur das Gerüst: alle 10 Reiter mit ihren Erklärungen, Auf- und
+  Zuklappen übersteht das Neuzeichnen, Schließen. Die Reiter-Inhalte hatten dabei keine Beispieldaten – wie die übrigen
+  aufklappbaren Zeilen (Rückfragen, Notiz, „Angaben korrigieren“ …) mit dem Doppelpfeil aussehen, ist nicht geprüft.
