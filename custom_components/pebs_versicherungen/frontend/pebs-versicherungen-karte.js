@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.37.0";
+const VERSION = "1.38.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -1357,13 +1357,19 @@ class PebsLeiste {
 }
 // ------------------------------------------------------------------ Ende „Fragezeichen und Zahnrad“
 
-// ─── Auswahl als helles Feld mit Liste (gemeinsamer Baustein „PebsAuswahl“, Stand 1.1.2027) ───────────────────────────
+// ─── Auswahl als helles Feld mit Liste (gemeinsamer Baustein „PebsAuswahl“, Fassung 2 vom 1.1.2027) ───────────────────────────
 // Wunsch des Nutzers (1.1.2027): Auswahlfelder sollen überall aussehen wie „Gerätekategorie“ in peBs Geräteverwaltung –
 // helles Feld mit dem jetzigen Wert und Pfeil, antippen klappt darunter die Liste auf (ab 9 Einträgen mit Suchfeld).
 // Gleich in allen peBs-Karten; Änderungen in allen Karten mitziehen.
 // Einbinden: PebsAuswahl.anbinden(shadowRoot, "select.st-wahl") – das <select> bleibt im HTML der Karte (und in den
 // Tests) unverändert; der Baustein blendet es aus, setzt beim Antippen einer Zeile seinen Wert und löst „change“ aus,
 // die Karte merkt also nichts. Nach dem Neuzeichnen der Karte wird eine offene Liste wieder geöffnet.
+// Fassung 2: (a) auch für <input list="…"> (Feld mit Vorschlägen): die Vorschläge stehen als Liste da, ein neuer Text
+// wird über das Suchfeld angelegt („… neu anlegen“), der Baustein setzt den Wert und löst „input“ und „change“ aus
+// (data-pebs-aw-neu="aus": nur Vorhandenes). (b) <select data-pebs-aw-neu>: Neues über das Suchfeld – der Baustein hängt
+// eine <option> mit dem Text an und wählt sie; der Wert des Attributs nennt eine Option, die dann nicht gezeigt wird
+// (z. B. „Neuer Grund …“). (c) Felder ohne st-wahl füllen die Zeile (pebs-aw-feld); data-pebs-aw-schmal: nur so breit
+// wie der Text.
 class PebsAuswahl {
   static anbinden(wurzel, auswahl = "select[data-pebs-auswahl]") {
     if (!wurzel || typeof wurzel.querySelectorAll !== "function" || typeof document === "undefined") return null;
@@ -1404,7 +1410,31 @@ class PebsAuswahl {
     return `${teile.join("|") || sel.name || sel.className.replace(/\s*pebs-aw-quelle/, "").replace(/\bst-(?!wahl)\S+/g, "").trim()}#${nr}`;
   }
 
+  istFeld(sel) { return sel.tagName === "INPUT"; }
+
+  // Einträge der Quelle: [{ gruppe }] und [{ wert, text, an, aus }]
+  eintraege(sel) {
+    if (this.istFeld(sel)) {
+      const id = sel.getAttribute("list");
+      const dl = id ? [...this.wurzel.querySelectorAll("datalist")].find((d) => d.id === id) : null;
+      const werte = dl ? [...dl.querySelectorAll("option")].map((o) => o.value).filter(Boolean) : [];
+      if (sel.value && !werte.some((w) => w.toLowerCase() === sel.value.toLowerCase())) werte.push(sel.value);
+      const leer = sel.value && !sel.required ? [{ wert: "", text: (sel.getAttribute("placeholder") || "").trim() || "– kein Eintrag –", an: false }] : [];
+      return [...leer, ...[...new Set(werte)].map((w) => ({ wert: w, text: w, an: w === sel.value }))];
+    }
+    const weg = sel.hasAttribute("data-pebs-aw-neu") ? sel.getAttribute("data-pebs-aw-neu") : null;
+    const aus = [];
+    const eine = (o) => { if (!o.hidden && !(weg && o.value === weg)) aus.push({ wert: o.value, text: o.textContent, an: o.selected, aus: o.disabled }); };
+    for (const kind of sel.children) {
+      if (kind.tagName === "OPTGROUP") { aus.push({ gruppe: kind.label }); [...kind.children].forEach(eine); } else if (kind.tagName === "OPTION") eine(kind);
+    }
+    return aus;
+  }
+
+  neuErlaubt(sel) { return this.istFeld(sel) ? sel.getAttribute("data-pebs-aw-neu") !== "aus" && !sel.readOnly : sel.hasAttribute("data-pebs-aw-neu"); }
+
   text(sel) {
+    if (this.istFeld(sel)) return sel.value;
     const o = sel.options && sel.options[sel.selectedIndex];
     return o ? o.textContent : "";
   }
@@ -1428,12 +1458,15 @@ class PebsAuswahl {
         sel.classList.add("pebs-aw-quelle");
         sel.after(k);
       }
-      const klassen = `pebs-aw-knopf ${[...sel.classList].filter((c) => /^st-/.test(c) && c !== "st-wahl").join(" ")}`.trim();
+      const feld = !sel.classList.contains("st-wahl");
+      const klassen = `pebs-aw-knopf ${feld ? (sel.hasAttribute("data-pebs-aw-schmal") ? "pebs-aw-schmal" : "pebs-aw-feld") : ""} ${[...sel.classList].filter((c) => /^st-/.test(c) && c !== "st-wahl").join(" ")}`.replace(/\s+/g, " ").trim();
       if (k.className !== klassen) k.className = klassen;
       if (k.dataset.pebsAw !== key) k.dataset.pebsAw = key;
       if (sel.dataset.pebsAw !== key) sel.dataset.pebsAw = key;
       const t = this.text(sel);
-      if (k.firstElementChild.textContent !== t) k.firstElementChild.textContent = t;
+      const zeigen = t || (this.istFeld(sel) ? (sel.getAttribute("placeholder") || "").trim() || "Auswählen …" : "");
+      if (k.firstElementChild.textContent !== zeigen) k.firstElementChild.textContent = zeigen;
+      if (k.firstElementChild.classList.contains("pebs-aw-leer") !== !t) k.firstElementChild.classList.toggle("pebs-aw-leer", !t);
       const titel = sel.getAttribute("aria-label") || sel.title || "Auswahl";
       if (k.title !== (sel.title || "")) k.title = sel.title || "";
       if (k.getAttribute("aria-label") !== `${titel}: ${t}`) k.setAttribute("aria-label", `${titel}: ${t}`);
@@ -1453,14 +1486,18 @@ class PebsAuswahl {
   zeilen(sel, text) {
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     const klein = String(text || "").trim().toLowerCase();
-    const zeile = (o) => (klein && !o.textContent.toLowerCase().includes(klein)) || o.hidden ? "" : `<button type="button" class="pebs-aw-zeile${o.selected ? " an" : ""}" data-wert="${esc(o.value)}"${o.disabled ? " disabled" : ""}>${esc(o.textContent)}</button>`;
+    const alle = this.eintraege(sel);
     let html = "";
-    for (const kind of sel.children) {
-      if (kind.tagName === "OPTGROUP") {
-        const innen = [...kind.children].map(zeile).join("");
-        if (innen) html += `<div class="pebs-aw-gruppe">${esc(kind.label)}</div>${innen}`;
-      } else if (kind.tagName === "OPTION") html += zeile(kind);
+    let kopf = "";
+    for (const o of alle) {
+      if (o.gruppe !== undefined) { kopf = `<div class="pebs-aw-gruppe">${esc(o.gruppe)}</div>`; continue; }
+      if (klein && !o.text.toLowerCase().includes(klein)) continue;
+      html += `${kopf}<button type="button" class="pebs-aw-zeile${o.an ? " an" : ""}" data-wert="${esc(o.wert)}"${o.aus ? " disabled" : ""}>${esc(o.text)}</button>`;
+      kopf = "";
     }
+    const neu = String(text || "").trim().replace(/\s+/g, " ");
+    if (neu && this.neuErlaubt(sel) && !alle.some((o) => o.gruppe === undefined && o.wert !== "" && o.text.trim().toLowerCase() === klein)) html += `<button type="button" class="pebs-aw-zeile pebs-aw-neu" data-wert="${esc(neu)}" data-neu="1">„${esc(neu)}“ neu anlegen</button>`;
+    if (!html && this.istFeld(sel) && !klein) return `<div class="pebs-aw-gruppe">noch nichts vorhanden – oben eintippen</div>`;
     return html || `<div class="pebs-aw-gruppe">nichts gefunden</div>`;
   }
 
@@ -1469,8 +1506,9 @@ class PebsAuswahl {
     const box = document.createElement("div");
     box.className = "pebs-aw-box";
     box.dataset.pebsAwBox = o.key;
-    const viele = sel.options.length > 8;
-    box.innerHTML = `${viele ? `<input type="search" class="pebs-aw-suche" placeholder="Suchen …" aria-label="In der Liste suchen" autocomplete="off">` : ""}<div class="pebs-aw-liste"></div>`;
+    const neu = this.neuErlaubt(sel);
+    const viele = neu || this.eintraege(sel).length > 8;
+    box.innerHTML = `${viele ? `<input type="search" class="pebs-aw-suche" maxlength="${Number(sel.getAttribute("maxlength")) || 80}" placeholder="${neu ? "Suchen oder neu …" : "Suchen …"}" aria-label="${neu ? "In der Liste suchen oder neu eingeben" : "In der Liste suchen"}" autocomplete="off">` : ""}<div class="pebs-aw-liste"></div>`;
     const liste = box.lastElementChild;
     if (viele) box.firstElementChild.value = o.text || "";
     liste.innerHTML = this.zeilen(sel, o.text);
@@ -1517,8 +1555,16 @@ class PebsAuswahl {
   waehlen(sel, wert) {
     const anders = sel.value !== wert;
     this.offen = null;
+    if (!this.istFeld(sel) && ![...sel.options].some((o) => o.value === wert)) { // neu angelegt
+      const o = document.createElement("option");
+      o.value = wert;
+      o.textContent = wert;
+      o.setAttribute("data-pebs-aw-eigen", ""); // die Karte erkennt daran: eben neu angelegt
+      sel.appendChild(o);
+    }
     sel.value = wert;
     this.pruefen();
+    if (anders && this.istFeld(sel)) sel.dispatchEvent(new Event("input", { bubbles: true }));
     if (anders) sel.dispatchEvent(new Event("change", { bubbles: true }));
     this.planen();
   }
@@ -1548,7 +1594,11 @@ class PebsAuswahl {
   }
 }
 PebsAuswahl.CSS = `
-  select.pebs-aw-quelle { display:none !important; }
+  select.pebs-aw-quelle, input.pebs-aw-quelle { display:none !important; }
+  button.pebs-aw-knopf.pebs-aw-feld { display:flex; width:100%; justify-content:space-between; min-height:36px; font-size:inherit; }
+  button.pebs-aw-knopf.pebs-aw-schmal { font-size:inherit; min-height:36px; }
+  button.pebs-aw-knopf > span.pebs-aw-leer { color:var(--secondary-text-color, #727272); }
+  button.pebs-aw-zeile.pebs-aw-neu { color:var(--primary-color, #257de0); font-weight:600; }
   button.pebs-aw-knopf { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:30px; box-sizing:border-box; margin:0; font:inherit; font-size:.86rem; line-height:1.2; font-weight:400; text-align:left; padding:5px 8px 5px 10px; border-radius:10px; border:1px solid var(--divider-color, rgba(127,127,127,.35)); background:var(--card-background-color, #fff); color:var(--primary-text-color, #212121); cursor:pointer; }
   button.pebs-aw-knopf > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   button.pebs-aw-knopf ha-icon { --mdc-icon-size:18px; flex:none; color:var(--secondary-text-color, #727272); }
@@ -2800,7 +2850,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     PebsPosition.anbinden(this.shadowRoot);
     this._mk = new PebsMarkieren(this.shadowRoot, { tips: ".tooltip" });
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
-    PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
+    PebsAuswahl.anbinden(this.shadowRoot, 'select.st-wahl, select[name="sparte"]'); // helles Feld mit Liste
     PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     PebsKlappen.anbinden(this.shadowRoot); // Doppelpfeil und Zeile „Zuklappen“ an allem Aufklappbaren
     PebsAktualisieren.anbinden(this.shadowRoot); // animierte Aktualisieren-Knöpfe
@@ -3180,6 +3230,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Freistellungsaufträge aufklappen:</b> In jeder Kachel (Ehepaar, Kinder) lässt sich aufklappen, wie sich die Summe der Aufträge auf die Banken verteilt, woraus sich Erträge, Steuer und Erwartung zusammensetzen (je Bank und Konto, mit den Buchungen des Jahres) und unter „So verteilen“ Schritt für Schritt, welche Bank welchen Auftrag bekommt, wer unterschreibt und was sich an Steuer aus früheren Jahren zurückholen lässt. „So verteilen“ ist aufgeklappt, sobald etwas zu tun ist; was du auf- oder zuklappst, bleibt so.",
       "<b>Speichern:</b> Der gedrückte Knopf (Speichern, Anlegen, Notiz speichern) blinkt „Wird gespeichert …“ und zeigt danach „✓ Gespeichert“ – klappt es nicht, steht dort rot „✗ Nicht gespeichert“ mit dem Grund darunter. Klappt das Eingabefeld nach dem Speichern zu, steht der Stand an seiner Überschrift.",
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
+      "<b>Auswahl als helles Feld mit Liste (neu in 1.38):</b> Die Art (Sparte) beim Anlegen eines Vertrags ist jetzt wie der Zustand ein helles Feld mit dem jetzigen Wert und einem Pfeil – wie „Gerätekategorie“ in der Geräteverwaltung. Antippen klappt direkt darunter die Liste auf, der jetzige Wert ist blau hinterlegt; bei langen Listen grenzt oben ein Suchfeld ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen übernimmt den Wert, noch einmal aufs Feld tippen klappt ohne Änderung zu.",
       "<b>Auswahllisten von A bis Z (neu in 1.33):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
       "<b>Zustand als helles Feld mit Liste (neu in 1.37):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
