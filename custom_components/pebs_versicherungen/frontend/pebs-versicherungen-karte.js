@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.35.0";
+const VERSION = "1.36.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -2936,6 +2936,7 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Claudes Vorschläge im Persönlichen Assistenten (neu in 1.36):</b> Schlägt Claude in einer Antwort auf deine Rückfrage etwas vor, übernimmst du das jetzt im peBs Assistenten unter „Zu entscheiden“: Gehört der Vorschlag zu einem offenen Befund, steht er dort als zusätzliche Antwort an diesem Befund („Claudes Vorschlag: …“); alle anderen stehen unter „Versicherungen & Verträge: Vorschläge von Claude“ mit „Übernehmen“ und „Nicht übernehmen“. Hier steht unter Claudes Antwort statt „Übernehmen“ der Knopf <b>Im Berater entscheiden</b>, der direkt dorthin springt. Gleichnamige Verträge stehen an einem Befund im Berater nur noch einmal.",
       "<b>Entscheiden im Persönlichen Assistenten (neu in 1.35):</b> Befunde beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Versicherungen & Verträge: Prüfung“ und „… Dokumente“). Im Reiter „Prüfung“ steht je Befund nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag; dort stehen Text, Tipp und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert und Notiz; bei fehlender Zahlung auch „Läuft noch“ und „Ist beendet“). <b>Am Vertrag</b> (Reiter „Verträge“) bleiben die Markierungen „Wichtig“/„Prüfen“ und „keine Zahlung …“ als Anzeige stehen: Antippen springt zum Befund im Berater, und sobald er dort beantwortet ist, verschwinden sie auch am Vertrag. <b>Dokumente</b>, die eine Entscheidung brauchen, haben im Reiter „Dokumente“ statt der Auswahl den Knopf „Im Berater entscheiden“ (Vertrag wählen oder ignorieren); fragt schon ein Befund dasselbe, springt der Knopf zu ihm – jedes Thema steht im Berater nur einmal. <b>Hier bleiben:</b> eine Zuordnung nachträglich ändern, Verträge bearbeiten, Rückfragen an Claude. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
       "<b>Fragezeichen und Zahnrad (neu in 1.34):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – zuerst die zum gerade offenen Reiter, darunter die allgemeinen. In den Reitern selbst stehen keine Erklärungen mehr. Das <b>Zahnrad</b> daneben öffnet die Schalter „Im Menü mitzählen“; eigene Einstellungen hat diese Karte nicht – Quellen stehen weiter unter Einstellungen → Geräte & Dienste, „Einstellungen und Daten“ der Freistellungsaufträge bleibt in deren Reiter. Beide Bereiche schließt du oben oder unten an der farbigen Zeile.",
       "<b>Auf- und Zuklappen (neu in 1.34):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“.",
@@ -3485,7 +3486,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     let html = `<div class="auftrag ${neu ? "neu" : ""} ${x.status === "fehler" ? "fehler" : ""}">${mitBezug ? `<div class="klein bezug">${this._bezugText(x.bezug)}</div>` : ""}<div class="q"><ha-icon icon="mdi:account-question-outline"></ha-icon><div><div>${mehrzeilig(x.text)}</div><div class="klein">${esc(stand)}${neu ? ' · <b class="gruen">neu</b>' : ""}</div></div></div>`;
     if (x.antwort) {
       const quellen = (x.quellen || []).map((q) => this._quelleLink(q)).join(" · ");
-      const vorschlaege = (x.vorschlaege || []).map((v, i) => `<div class="vorschlag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon><div><div>${esc(v.text)}</div>${v.uebernommen ? `<div class="klein gruen">übernommen ${esc(zeitText(v.uebernommen))}</div>` : `<button class="knopf" data-aktion="uebernehmen" data-auftrag="${esc(x.id)}" data-nr="${i}"><ha-icon icon="mdi:check"></ha-icon><span>Übernehmen</span></button>`}</div></div>`).join("");
+      const vorschlaege = (x.vorschlaege || []).map((v, i) => `<div class="vorschlag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon><div><div>${esc(v.text)}</div>${v.uebernommen ? `<div class="klein gruen">übernommen ${esc(zeitText(v.uebernommen))}</div>` : v.abgelehnt ? `<div class="klein">nicht übernommen ${esc(zeitText(v.abgelehnt))}</div>` : this._imBerater() ? this._vorschlagBerater(x, i) : `<button class="knopf" data-aktion="uebernehmen" data-auftrag="${esc(x.id)}" data-nr="${i}"><ha-icon icon="mdi:check"></ha-icon><span>Übernehmen</span></button>`}</div></div>`).join("");
       const aufgaben = (x.aufgaben || []).map((t) => `<div class="klein a-aufgabe"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><span>Als Aufgabe angelegt: <a href="${esc(this._faLink(t.id))}" data-aktion="aufgabe-oeffnen" data-id="${esc(t.id)}" title="In peBs Familienaufgaben öffnen">${esc(t.titel || "öffnen")}</a></span></div>`).join("");
       html += `<div class="a-antwort"><ha-icon icon="mdi:robot-outline"></ha-icon><div><div class="antwort-text">${mehrzeilig(x.antwort)}</div>${quellen ? `<div class="quellen">Quellen: ${quellen}</div>` : ""}${this._erledigtHtml(x)}${vorschlaege}${aufgaben}</div></div>`;
     }
@@ -4468,6 +4469,13 @@ class PebsVersicherungenKarte extends HTMLElement {
     const ok = await window.pebsAssistent?.oeffnen?.(this._hass, { ansicht: "entscheiden", ziel: DOMAIN, gruppe, eintrag: id,
       zurueck: location.pathname + location.search, zurueckText: "Zurück zu Versicherungen & Verträge", herkunft: HERKUNFT });
     if (!ok) this._meldung("Der peBs Assistent ist gerade nicht erreichbar.");
+  }
+
+  // ab 1.36.0: Claudes Vorschläge werden im Berater übernommen – am offenen Befund oder unter „Vorschläge von Claude“
+  _vorschlagBerater(x, i) {
+    const ziel = (this._d?.rueckfragen?.berater || {})[`${x.id}:${i}`];
+    if (ziel === null) return `<div class="klein">Der Befund dazu ist schon beantwortet.</div>`;
+    return this._beraterKnopf(ziel ? ziel.gruppe : "vorschlaege", ziel ? ziel.id : `${x.id}:${i}`);
   }
 
   _beraterKnopf(gruppe, id, offen = true, klasse = "") {

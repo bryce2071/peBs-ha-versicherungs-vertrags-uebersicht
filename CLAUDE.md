@@ -455,3 +455,8 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   `async_beantworten`, `async_vertrag_speichern`, `async_dokument_zuordnen` wie aus der Karte.
 - Karte: `_imBerater()`, `_zumBerater(gruppe, id)`, `_beraterKnopf`; `_befund` zeichnet mit Assistent nur Titel,
   Stand, Vertrag, Rückfragen und den Knopf. In der Karte erklärt unter „Wichtig zu wissen“, „Prüfung“, „Dokumente“.
+- Ab 1.36.0 (wie peBs Hausanalyse Live 1.27.0): Claudes Vorschläge unter seinen Antworten stehen auch im Assistenten –
+  Gruppe `vorschlaege` (Aktionen `uebernehmen`, `nicht`); ein Vorschlag der Art `befund` zu einem offenen Befund ist
+  dort die Aktion `vorschlag:<Rückfrage>:<Nr>`, zu einem beantworteten Befund entfällt er (`assistent.vorschlag_ziele`
+  → Feld `berater` in `rueckfragen.anzeige`, Karte `_vorschlagBerater`). „Nicht übernehmen“ = `auftrag` mit aktion
+  `vorschlag_ablehnen` (setzt `abgelehnt`). Gleichnamige Verträge stehen in der Unterzeile eines Befunds nur einmal.

@@ -24,6 +24,7 @@ from . import hinweise as hs
 
 GRUPPE_PRUEFUNG = "pruefung"
 GRUPPE_DOKUMENTE = "dokumente"
+GRUPPE_VORSCHLAEGE = "vorschlaege"  # ab 1.36.0: Vorschläge aus Claudes Antworten auf Rückfragen
 FORM_ZUSTAND = ("zu_pruefen", "zu_klaeren", "wartet", "spaeter", "abgelehnt", "ignoriert")
 SCHWERE_NAME = {"hoch": "Wichtig", "mittel": "Prüfen", "info": "Hinweis"}
 DOK_BEFUND = {"unbestaetigt": "daten_unbestaetigt", "unklar": "daten_status"}
@@ -63,12 +64,60 @@ def _felder(st: str, spaeter: str, notiz: str) -> list[dict[str, Any]]:
     ]
 
 
-def befund_eintrag(b: dict[str, Any], namen: dict[str, str], heute: str) -> tuple[dict[str, Any], bool]:
-    """Ein Befund als Eintrag – (eintrag, offen)."""
+def vorschlag_id(auftrag: Any, nr: int) -> str:
+    return f"{auftrag}:{nr}"
+
+
+def offene_vorschlaege(auftraege: list[dict[str, Any]] | None) -> list[tuple[dict[str, Any], int, dict[str, Any]]]:
+    """(Rückfrage, Nummer, Vorschlag) für alle Vorschläge, die weder übernommen noch abgelehnt sind (ab 1.36.0)."""
+    aus = []
+    for a in auftraege or []:
+        if not a.get("antwort"):
+            continue
+        for nr, v in enumerate(a.get("vorschlaege") or []):
+            if isinstance(v, dict) and not v.get("uebernommen") and not v.get("abgelehnt"):
+                aus.append((a, nr, v))
+    return aus
+
+
+def vorschlag_eintrag(auftrag: dict[str, Any], nr: int, v: dict[str, Any], heute: str) -> dict[str, Any]:
+    frage = str(auftrag.get("text") or "").strip()
+    antwort = str(auftrag.get("antwort") or "").strip()
+    return {
+        "id": vorschlag_id(auftrag.get("id"), nr), "datum": str(auftrag.get("beendet") or heute)[:10],
+        "titel": str(v.get("text") or "Vorschlag von Claude"), "unter": "Vorschlag von Claude",
+        "hinweis": "\n".join(x for x in (f"Deine Frage: {frage[:300]}" if frage else "",
+                                         f"Claude: {antwort[:900]}{'…' if len(antwort) > 900 else ''}" if antwort else "",
+                                         f"Dazu: {v['notiz']}" if v.get("notiz") else "") if x),
+        "aktionen": [{"key": "uebernehmen", "name": "Übernehmen", "icon": "mdi:check", "haupt": True},
+                     {"key": "nicht", "name": "Nicht übernehmen", "icon": "mdi:close"}],
+    }
+
+
+def vorschlag_ziele(befunde: list[dict[str, Any]] | None,
+                    auftraege: list[dict[str, Any]] | None) -> dict[str, dict[str, str] | None]:
+    """Wohin die Karte von einem offenen Vorschlag springt: {Kennung: {gruppe, id}} – None = entfällt (der Befund dazu
+    ist schon beantwortet). Regel „jedes Thema nur einmal“: Ein Vorschlag zu einem offenen Befund ist dort eine
+    zusätzliche Antwort und steht nicht noch einmal unter ``vorschlaege``."""
+    stand = {str(b.get("id")): bool(b.get("offen", True)) for b in befunde or [] if b.get("id")}
+    aus: dict[str, dict[str, str] | None] = {}
+    for a, nr, v in offene_vorschlaege(auftraege):
+        vid = vorschlag_id(a.get("id"), nr)
+        bid = str(v.get("befund")) if v.get("art") == "befund" else ""
+        if bid in stand:
+            aus[vid] = {"gruppe": GRUPPE_PRUEFUNG, "id": bid} if stand[bid] else None
+        else:
+            aus[vid] = {"gruppe": GRUPPE_VORSCHLAEGE, "id": vid}
+    return aus
+
+
+def befund_eintrag(b: dict[str, Any], namen: dict[str, str], heute: str,
+                   vorschlaege: list[tuple[dict[str, Any], int, dict[str, Any]]] | None = None) -> tuple[dict[str, Any], bool]:
+    """Ein Befund als Eintrag – (eintrag, offen). ``vorschlaege``: Claudes offene Vorschläge zu diesem Befund."""
     a = b.get("antwort") or {}
     st = str(a.get("status") or "offen")
     unter = [SCHWERE_NAME.get(b.get("schwere"), "Hinweis"),
-             ", ".join(namen.get(v, "") for v in b.get("vertraege") or [] if namen.get(v))]
+             ", ".join(dict.fromkeys(namen[v] for v in b.get("vertraege") or [] if namen.get(v)))]  # gleiche Namen einmal
     if b.get("ersparnis"):
         unter.append(f"Ersparnis bis {_eur(b['ersparnis'])}/Jahr")
     if b.get("frist"):
@@ -94,6 +143,9 @@ def befund_eintrag(b: dict[str, Any], namen: dict[str, str], heute: str) -> tupl
                     "frage": "Status „beendet“ beim Vertrag eintragen?"})
     elif b.get("regel") == "ohne_vertrag":
         akt.append({"key": "nicht_aufnehmen", "name": "Nicht aufnehmen", "icon": "mdi:close-circle-outline"})
+    for auftrag, nr, v in vorschlaege or []:  # ab 1.36.0
+        akt.append({"key": f"vorschlag:{vorschlag_id(auftrag.get('id'), nr)}", "icon": "mdi:lightbulb-on-outline",
+                    "name": f"Claudes Vorschlag: {str(v.get('text') or '')[:120]}"})
     akt.append(dict(AKTION_ANDERS))
     e["aktionen"] = akt
     e["felder"] = _felder(st, str(a.get("spaeter") or ""), str(a.get("notiz") or ""))
@@ -162,7 +214,8 @@ def dokument_eintrag(dk: dict[str, Any], grund: str, vertraege: list[dict[str, A
     return e
 
 
-def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = False) -> list[dict[str, Any]]:
+def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = False,
+            auftraege: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     erg = ergebnis or {}
     vertraege = erg.get("vertraege") or []
     je_id = {v["id"]: v for v in vertraege}
@@ -171,8 +224,14 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
     offen_b: list[dict[str, Any]] = []
     zu_b: list[dict[str, Any]] = []
     rang = {"hoch": 0, "mittel": 1}
+    vorschl = offene_vorschlaege(auftraege)
+    ziele = vorschlag_ziele(befunde, auftraege)
+    je_befund: dict[str, list] = {}
+    for x in vorschl:
+        if x[2].get("art") == "befund":
+            je_befund.setdefault(str(x[2].get("befund")), []).append(x)
     for b in sorted(befunde, key=lambda x: rang.get(x.get("schwere"), 2)):
-        e, offen = befund_eintrag(b, namen, heute)
+        e, offen = befund_eintrag(b, namen, heute, je_befund.get(str(b.get("id"))))
         (offen_b if offen else zu_b).append(e)
     offene = {str(b["id"]) for b in befunde if b.get("offen", True)}
     doks: list[dict[str, Any]] = []
@@ -192,6 +251,15 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
          "text": "Dokumente, die noch zu keinem Vertrag gehören (Reiter „Dokumente“).\n"
                  "Vertrag wählen oder ignorieren. Eine Zuordnung später ändern geht weiter in der Karte.",
          "leer": "Alle Dokumente sind zugeordnet.", "eintraege": doks, "verworfen": []},
+        {"key": GRUPPE_VORSCHLAEGE, "titel": "Versicherungen & Verträge: Vorschläge von Claude",
+         "icon": "mdi:lightbulb-on-outline",
+         "text": "Vorschläge aus Claudes Antworten auf deine Rückfragen: Angaben am Vertrag, Zuordnung eines Dokuments.\n"
+                 "„Übernehmen“ trägt den Vorschlag ein; „Nicht übernehmen“ lässt alles, wie es ist.\n"
+                 "Ein Vorschlag zu einem offenen Befund steht oben an diesem Befund, nicht hier.",
+         "leer": "Keine offenen Vorschläge.",
+         "eintraege": [vorschlag_eintrag(a, nr, v, heute) for a, nr, v in vorschl
+                       if (ziele.get(vorschlag_id(a.get("id"), nr)) or {}).get("gruppe") == GRUPPE_VORSCHLAEGE],
+         "verworfen": []},
     ]
 
 

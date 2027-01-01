@@ -722,12 +722,22 @@ class Uebersicht:
 
     def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
         """Befunde und Dokumente ohne Vertrag als Gruppen für „Zu entscheiden“ im peBs Assistenten."""
-        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis or {}, self._heute(), mit_verworfen)}
+        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis or {}, self._heute(), mit_verworfen,
+                                                                  self.rueckfragen.liste)}
 
     async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
                                           werte: dict[str, Any] | None) -> dict[str, Any]:
         """Antwort aus „Zu entscheiden“ – dieselben Wege wie die Karte."""
         werte = werte or {}
+        if gruppe == assi.GRUPPE_VORSCHLAEGE or aktion.startswith("vorschlag:"):  # ab 1.36.0: Claudes Vorschläge
+            vid = aktion.split(":", 1)[1] if aktion.startswith("vorschlag:") else eid
+            auftrag, _, nr = vid.rpartition(":")
+            was = "vorschlag_ablehnen" if aktion == "nicht" else "uebernehmen"
+            try:
+                await self.rueckfragen.async_auftrag({"aktion": was, "auftrag": auftrag, "vorschlag": nr})
+            except HomeAssistantError as err:
+                return {"ok": False, "fehler": str(err)}
+            return {"ok": True, "text": "Nicht übernommen." if was == "vorschlag_ablehnen" else "Übernommen."}
         if gruppe == assi.GRUPPE_DOKUMENTE:
             dk = assi.dokument_zu_kennung(self.ergebnis, eid)
             if dk is None:

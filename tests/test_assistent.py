@@ -37,7 +37,7 @@ def _ergebnis() -> dict:
 
 
 def test_gruppen_und_jedes_thema_nur_einmal():
-    pr, dok = assi.gruppen(_ergebnis(), HEUTE, True)
+    pr, dok, _vor = assi.gruppen(_ergebnis(), HEUTE, True)
     assert [e["id"] for e in pr["eintraege"]] == ["zahlung:v1", "elementar:v1", "daten_unbestaetigt:v2"]
     assert [e["id"] for e in pr["verworfen"]] == ["fehlt:haftpflicht"]
     zahlung = pr["eintraege"][0]
@@ -67,3 +67,26 @@ def test_kennung_und_antworten():
     assert assi.befund_antwort("anders", {"zustand": "spaeter", "wieder_am": "2027-02-01"})["spaeter"] == "2027-02-01"
     with pytest.raises(ValueError):
         assi.befund_antwort("beendet", None)
+
+
+def test_vorschlaege_von_claude():
+    auf = [{"id": "r1", "text": "Frage?", "antwort": "Antwort.", "vorschlaege": [
+        {"art": "befund", "befund": "elementar:v1", "antwort": "gewollt", "text": "Als gewollt merken"},
+        {"art": "vertrag", "vertrag": "v1", "felder": {}, "text": "Beitrag eintragen"},
+        {"art": "befund", "befund": "fehlt:haftpflicht", "antwort": "gewollt", "text": "entfällt"},
+        {"art": "vertrag", "vertrag": "v1", "felder": {}, "text": "weg", "abgelehnt": "2027-01-01T03:00:00"}]}]
+    pr, _dok, vor = assi.gruppen(_ergebnis(), HEUTE, False, auf)
+    elementar = next(e for e in pr["eintraege"] if e["id"] == "elementar:v1")
+    assert "vorschlag:r1:0" in [a["key"] for a in elementar["aktionen"]]
+    assert [e["id"] for e in vor["eintraege"]] == ["r1:1"] and vor["key"] == "vorschlaege"
+    assert assi.vorschlag_ziele(_ergebnis()["pruefung"]["befunde"], auf) == {
+        "r1:0": {"gruppe": "pruefung", "id": "elementar:v1"}, "r1:1": {"gruppe": "vorschlaege", "id": "r1:1"},
+        "r1:2": None}
+
+
+def test_gleiche_vertragsnamen_nur_einmal():
+    erg = {"vertraege": [{"id": "a", "name": "Muster"}, {"id": "b", "name": "Muster"}],
+           "pruefung": {"befunde": [{"id": "x:1", "schwere": "mittel", "titel": "T", "text": "", "vertraege": ["a", "b"],
+                                     "offen": True}]}, "dokumente": []}
+    assert assi.gruppen(erg, HEUTE)[0]["eintraege"][0]["unter"] == "Prüfen · Muster"
+
