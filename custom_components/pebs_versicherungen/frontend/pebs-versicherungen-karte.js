@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.34.0";
+const VERSION = "1.35.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -2936,6 +2936,7 @@ class PebsVersicherungenKarte extends HTMLElement {
 
   _hilfeAllgemein() {
     return this._hilfe("allgemein", "Wichtig zu wissen", [
+      "<b>Entscheiden im Persönlichen Assistenten (neu in 1.35):</b> Befunde beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Versicherungen & Verträge: Prüfung“ und „… Dokumente“). Im Reiter „Prüfung“ steht je Befund nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag; dort stehen Text, Tipp und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert und Notiz; bei fehlender Zahlung auch „Läuft noch“ und „Ist beendet“). <b>Am Vertrag</b> (Reiter „Verträge“) bleiben die Markierungen „Wichtig“/„Prüfen“ und „keine Zahlung …“ als Anzeige stehen: Antippen springt zum Befund im Berater, und sobald er dort beantwortet ist, verschwinden sie auch am Vertrag. <b>Dokumente</b>, die eine Entscheidung brauchen, haben im Reiter „Dokumente“ statt der Auswahl den Knopf „Im Berater entscheiden“ (Vertrag wählen oder ignorieren); fragt schon ein Befund dasselbe, springt der Knopf zu ihm – jedes Thema steht im Berater nur einmal. <b>Hier bleiben:</b> eine Zuordnung nachträglich ändern, Verträge bearbeiten, Rückfragen an Claude. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
       "<b>Fragezeichen und Zahnrad (neu in 1.34):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – zuerst die zum gerade offenen Reiter, darunter die allgemeinen. In den Reitern selbst stehen keine Erklärungen mehr. Das <b>Zahnrad</b> daneben öffnet die Schalter „Im Menü mitzählen“; eigene Einstellungen hat diese Karte nicht – Quellen stehen weiter unter Einstellungen → Geräte & Dienste, „Einstellungen und Daten“ der Freistellungsaufträge bleibt in deren Reiter. Beide Bereiche schließt du oben oder unten an der farbigen Zeile.",
       "<b>Auf- und Zuklappen (neu in 1.34):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“.",
       "<b>Fragen an Claude als orange Zahl (neu in 1.32):</b> Jede Rückfrage, die du hier abschickst, bekommt eine orange Zahl mit Sprechblase – vom Absenden, bis du die Antwort gesehen hast (geplant, wartet, läuft oder beantwortet und noch nicht gelesen). Sie steht an dem, wozu du gefragt hast (Befund, Vertrag, Dokument, Frist, Steuer-Aufgabe, Anlageform oder Kasten „Rückfragen an Claude“ eines Tabs), am Bereich darüber und am Tab – jede Frage zählt nur in dem Tab, in dem du sie gestellt hast. Fragen zu einem Eintrag, den es nicht mehr gibt, zählen im Kasten „Rückfragen an Claude“ in der Prüfung. Im Menü zählen sie unter „Fragen an Claude“ (peBs Menü-Zahlen); schaltest du den Unterpunkt dort aus, werden die Zahlen grau. Die grüne Zahl „neue Antworten“ am Tab Prüfung gibt es dafür nicht mehr – ungelesene Antworten stecken in der orangen Zahl.",
@@ -2994,6 +2995,7 @@ class PebsVersicherungenKarte extends HTMLElement {
         "Eigene Angaben trägst du im Vertrag ein; leere Felder bedeuten „aus den Dokumenten“. Ganz unten legst du einen Vertrag oder ein Konto ohne Dokument an.",
       ],
       pruefung: [
+        "<b>Entscheiden im Persönlichen Assistenten (neu in 1.35):</b> Befunde beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Versicherungen & Verträge: Prüfung“ und „… Dokumente“). Im Reiter „Prüfung“ steht je Befund nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag; dort stehen Text, Tipp und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert und Notiz; bei fehlender Zahlung auch „Läuft noch“ und „Ist beendet“). <b>Am Vertrag</b> (Reiter „Verträge“) bleiben die Markierungen „Wichtig“/„Prüfen“ und „keine Zahlung …“ als Anzeige stehen: Antippen springt zum Befund im Berater, und sobald er dort beantwortet ist, verschwinden sie auch am Vertrag. <b>Dokumente</b>, die eine Entscheidung brauchen, haben im Reiter „Dokumente“ statt der Auswahl den Knopf „Im Berater entscheiden“ (Vertrag wählen oder ignorieren); fragt schon ein Befund dasselbe, springt der Knopf zu ihm – jedes Thema steht im Berater nur einmal. <b>Hier bleiben:</b> eine Zuordnung nachträglich ändern, Verträge bearbeiten, Rückfragen an Claude. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "<b>Bereiche und Zahlen (neu in 1.27):</b> Jeder Bereich hat eine eigene Hintergrundfarbe und einen farbigen Rand links – rot „Wichtig“, orange „Prüfen“, grau „Hinweise“, hellblau die Rückfragen an Claude. Die orange Zahl neben der Überschrift sagt, wie viele Befunde dort offen sind. Oben steht die Aufteilung („… offen = Wichtig + Prüfen + Hinweise“): zusammen genau die Zahl am Reiter „Prüfung“ und oben am Tab, und sie zählt links bei „Finanzen“ mit. Antippen springt zum Bereich. Beantwortete Befunde zählen nicht mehr mit.",
         "Aus der Übersicht kommst du per Tipp auf einen Befund direkt hierher – er steht dann ganz oben und ist kurz umrandet.",
         "Befunde nach Wichtig, Prüfen und Hinweise – etwa doppelte Verträge, verzichtbare Bausteine, Beitrag über Richtwerten, Preissprünge, Sonderkündigungsrecht, fehlender Schutz –, jeweils mit Quelle und geschätzter Ersparnis.",
@@ -3045,6 +3047,7 @@ class PebsVersicherungenKarte extends HTMLElement {
         "Die Steuerlage „Verkauf heute“ unter den Krypto-Kacheln lässt sich <b>kopieren</b>, <b>teilen</b> oder <b>als Aufgabe</b> anlegen.",
       ],
       dokumente: [
+        "<b>Entscheiden im Persönlichen Assistenten (neu in 1.35):</b> Befunde beantwortest du nicht mehr hier, sondern im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Versicherungen & Verträge: Prüfung“ und „… Dokumente“). Im Reiter „Prüfung“ steht je Befund nur noch eine Zeile mit <b>Im Berater entscheiden</b> – der Tipp springt direkt zu genau diesem Eintrag; dort stehen Text, Tipp und die Antworten (Erledigt, Nichts zu tun, Anders beantworten … mit zu prüfen, zu klären, wartet auf Antwort, später, nein – mache ich nicht, ignoriert und Notiz; bei fehlender Zahlung auch „Läuft noch“ und „Ist beendet“). <b>Am Vertrag</b> (Reiter „Verträge“) bleiben die Markierungen „Wichtig“/„Prüfen“ und „keine Zahlung …“ als Anzeige stehen: Antippen springt zum Befund im Berater, und sobald er dort beantwortet ist, verschwinden sie auch am Vertrag. <b>Dokumente</b>, die eine Entscheidung brauchen, haben im Reiter „Dokumente“ statt der Auswahl den Knopf „Im Berater entscheiden“ (Vertrag wählen oder ignorieren); fragt schon ein Befund dasselbe, springt der Knopf zu ihm – jedes Thema steht im Berater nur einmal. <b>Hier bleiben:</b> eine Zuordnung nachträglich ändern, Verträge bearbeiten, Rückfragen an Claude. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "Jedes gelesene Dokument mit Zeichen: grüner Haken = zugeordnet, nichts offen; rotes Ausrufezeichen = Entscheidung nötig, mit Grund. Offene stehen oben, ihre Zahl rot am Tab.",
         "Von Hand einem Vertrag zuordnen oder ignorieren – „übernehmen“ erscheint, sobald du die Auswahl änderst. Übersichten lassen sich nur ignorieren.",
         "Ein Dokument, in dem keine Vertragsdaten zu lesen sind, gehört zu dem Vertrag, dessen Nummer im Titel bzw. Dateinamen steht (z. B. „Police 4711000 001.pdf“) – das passiert von selbst.",
@@ -3127,6 +3130,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       if (this._offen.has(id)) this._offen.delete(id); else this._offen.add(id);
       return this._render();
     }
+    if (a === "berater") { ev?.stopPropagation?.(); return this._zumBerater(el.dataset.gruppe, el.dataset.id); } // ab 1.35.0
     if (a === "zu-vertrag") {
       this._tab = "vertraege";
       this._filter.status = "alle";
@@ -4117,7 +4121,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const kopf = `<div class="v-kopf" data-aktion="aufklappen" data-id="${esc(v.id)}">
       <i class="kat" style="background:${this._katFarbe(v.kategorie)}"></i>
       <div class="v-name"><b>${esc(v.name)}</b>${this._cz(this._czIds(`vertrag:${v.id}`))}<span class="v-unter">${esc(v.versicherer || "")}${v.vermittler ? ` (über ${esc(v.vermittler)})` : ""}${v.nummer ? ` · Nr. ${esc(v.nummer)}` : ""}${personen ? ` · ${esc(personen)}` : ""}</span>${this._tarifZeile(v)}${this._zahlungZeile(v)}</div>
-      <div class="v-rechts">${markiert ? this._schwere(markiert) : ""}${this._chipStatus(v.status)}<span class="v-betrag">${v.jahresbeitrag !== null && v.jahresbeitrag !== undefined ? `${eur(v.beitrag)} <small>${esc(v.zahlweise || "")}</small><br><small>${eur0(v.jahresbeitrag)}/Jahr</small>` : `<small>${v.hauptsparte === "drv" ? "über das Gehalt" : "Beitrag unbekannt"}</small>`}</span></div></div>`;
+      <div class="v-rechts">${markiert ? (this._imBerater() ? `<span class="zum-berater" role="button" tabindex="0" data-aktion="berater" data-gruppe="pruefung" data-id="${esc(befunde.find((b) => b.schwere === markiert).id)}" title="Im Persönlichen Assistenten entscheiden">${this._schwere(markiert)}</span>` : this._schwere(markiert)) : ""}${this._chipStatus(v.status)}<span class="v-betrag">${v.jahresbeitrag !== null && v.jahresbeitrag !== undefined ? `${eur(v.beitrag)} <small>${esc(v.zahlweise || "")}</small><br><small>${eur0(v.jahresbeitrag)}/Jahr</small>` : `<small>${v.hauptsparte === "drv" ? "über das Gehalt" : "Beitrag unbekannt"}</small>`}</span></div></div>`;
     return `<div class="vertrag ${offen ? "offen" : ""}" data-vertrag="${esc(v.id)}">${kopf}${offen ? this._vertragDetail(v, befunde) : ""}</div>`;
   }
 
@@ -4125,6 +4129,10 @@ class PebsVersicherungenKarte extends HTMLElement {
   _zahlungZeile(v) {
     const z = v.zahlung || {};
     if (!ZAHLUNG_PROBLEM.includes(z.urteil) || z.laeuft_bestaetigt || !z.kurz) return "";
+    if (this._imBerater()) { // ab 1.35.0: Anzeige mit Sprung – weg, sobald der Befund im Berater beantwortet ist
+      const zb = (this._d.pruefung.befunde || []).find((b) => b.offen && b.regel === "zahlung" && (b.vertraege || []).includes(v.id));
+      return zb ? `<span class="v-zahlung zum-berater" role="button" tabindex="0" data-aktion="berater" data-gruppe="pruefung" data-id="${esc(zb.id)}" title="Im Persönlichen Assistenten entscheiden"><ha-icon icon="mdi:bank-remove"></ha-icon>${esc(z.kurz)}</span>` : "";
+    }
     return `<span class="v-zahlung"><ha-icon icon="mdi:bank-remove"></ha-icon>${esc(z.kurz)}</span>`;
   }
 
@@ -4448,8 +4456,45 @@ class PebsVersicherungenKarte extends HTMLElement {
     return "";
   }
 
+  // ab 1.35.0: Befunde und offene Dokumente werden im peBs Assistenten („Persönlicher Assistent“) unter „Zu
+  // entscheiden“ beantwortet – hier bleibt je Eintrag eine Zeile mit Sprung direkt dorthin. Ohne Assistent (nicht
+  // eingerichtet oder älter als 1.114) bleibt die bisherige Bedienung.
+  _imBerater() {
+    const pa = window.pebsAssistent;
+    return !!(pa?.oeffnen && pa.da?.(this._hass) && this._hass?.services?.[DOMAIN]?.assistent_entscheiden);
+  }
+
+  async _zumBerater(gruppe, id) {
+    const ok = await window.pebsAssistent?.oeffnen?.(this._hass, { ansicht: "entscheiden", ziel: DOMAIN, gruppe, eintrag: id,
+      zurueck: location.pathname + location.search, zurueckText: "Zurück zu Versicherungen & Verträge", herkunft: HERKUNFT });
+    if (!ok) this._meldung("Der peBs Assistent ist gerade nicht erreichbar.");
+  }
+
+  _beraterKnopf(gruppe, id, offen = true, klasse = "") {
+    return `<button class="knopf ${offen ? "" : "flach"} ${klasse}" data-aktion="berater" data-gruppe="${esc(gruppe)}" data-id="${esc(id)}"><ha-icon icon="mdi:account-tie-voice-outline"></ha-icon>${offen ? "Im Berater entscheiden" : "Im Berater ansehen"}</button>`;
+  }
+
+  // Kurze Kennung eines Dokuments für den Sprung (FNV-1a über UTF-8 – wie assistent.kennung im Python-Teil)
+  _dokKennung(schluessel) {
+    let h = 0x811c9dc5;
+    for (const b of new TextEncoder().encode(String(schluessel || ""))) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return `d${h.toString(16).padStart(8, "0")}`;
+  }
+
   _befund(b, kompakt = false) {
     const { st, zu } = this._hStand(b);
+    if (this._imBerater()) { // ab 1.35.0: nur noch die Zeile – entschieden wird im Berater
+      const sa = b.antwort || {};
+      const stand = st === "spaeter" ? `kommt ${tagText(sa.spaeter)} wieder` : st !== "offen" ? STATUS_NAME[st] || st : "";
+      const offenB = !zu && st !== "spaeter";
+      const vs = (b.vertraege || []).map((id) => `<a data-aktion="zu-vertrag" data-id="${esc(id)}">${esc(this._vertragName(id))}</a>`).join(", ");
+      const hoch = offenB && b.regel === "ohne_vertrag" ? `<button class="knopf flach" data-aktion="ohne-hochladen" data-nummer="${esc(b.aktionen?.hochladen?.nummer || "")}" data-anbieter="${esc(b.aktionen?.hochladen?.anbieter || "")}"><ha-icon icon="mdi:file-upload-outline"></ha-icon> Dokument hochladen</button>` : "";
+      const zielB = this._zielBefund?.id === b.id && Date.now() < this._zielBefund.bis;
+      return `<div class="befund im-berater ${zu ? "erledigt" : ""} ${st === "spaeter" ? "zurueck" : ""}${zielB ? " ziel" : ""}" data-befund-id="${esc(b.id)}" data-anker="befund:${esc(b.id)}">
+      <div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._cz(this._czIds(`befund:${b.id}`))}</div>
+      ${stand ? `<div class="klein">${esc(stand)}</div>` : ""}${!kompakt && vs ? `<div class="klein">Vertrag: ${vs}</div>` : ""}${this._auftraegeHtml({ art: "befund", id: b.id })}
+      <div class="knoepfe klein">${this._beraterKnopf("pruefung", b.id, offenB)}${hoch}${this._frageDetails({ art: "befund", id: b.id })}</div></div>`;
+    }
     const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
     const a = b.antwort;
     const vertraege = (b.vertraege || []).map((id) => `<a data-aktion="zu-vertrag" data-id="${esc(id)}">${esc(this._vertragName(id))}</a>`).join(", ");
@@ -5091,15 +5136,20 @@ class PebsVersicherungenKarte extends HTMLElement {
   }
 
   // Zustand eines Dokuments: ok (zugeordnet, nichts offen), offen (Entscheidung nötig), ignoriert
+  // ab 1.35.0: stellt ein offener Befund dieselbe Frage, springt das Dokument zu ihm (jedes Thema nur einmal)
+  _offenerBefund(id) {
+    return (this._d?.pruefung?.befunde || []).some((b) => b.offen && b.id === id) ? id : "";
+  }
+
   _dokStatus(dk) {
     if (dk.ignoriert) return { art: "ignoriert", grund: "ignoriert" };
     const vs = (dk.vertraege || []).map((id) => (this._d.vertraege || []).find((v) => v.id === id)).filter(Boolean);
     if (!vs.length) return { art: "offen", grund: "keinem Vertrag zugeordnet – Vertrag wählen oder ignorieren" };
     if (dk.art !== "uebersicht") {
       const angebot = vs.find((v) => v.status === "unbestaetigt");
-      if (angebot) return { art: "offen", grund: `„${angebot.name}“ ist nur aus einem Angebot oder Antrag bekannt – dem abgeschlossenen Vertrag zuordnen oder ignorieren` };
+      if (angebot) return { art: "offen", befund: this._offenerBefund(`daten_unbestaetigt:${angebot.id}`), grund: `„${angebot.name}“ ist nur aus einem Angebot oder Antrag bekannt – dem abgeschlossenen Vertrag zuordnen oder ignorieren` };
       const unklar = vs.find((v) => v.status === "unklar");
-      if (unklar) return { art: "offen", grund: `Vertrag unklar${unklar.hinweis_status ? `: ${unklar.hinweis_status}` : ""} – Status beim Vertrag klären` };
+      if (unklar) return { art: "offen", befund: this._offenerBefund(`daten_status:${unklar.id}`), grund: `Vertrag unklar${unklar.hinweis_status ? `: ${unklar.hinweis_status}` : ""} – Status beim Vertrag klären` };
     }
     return { art: "ok", grund: "" };
   }
@@ -5128,12 +5178,12 @@ class PebsVersicherungenKarte extends HTMLElement {
         ${this._dateiPfad(dk)}
         <div class="klein">${datum(dk.datum)} · ${esc(dk.art || "")} · ${esc(dk.versicherer || "")} · ${esc(dk.quelle || "")}${namen ? ` · ${namen}${nurVerknuepft}` : ""}${dk.ignoriert ? " · ignoriert" : ""}</div>
         ${st.art === "offen" ? `<div class="dok-grund">${esc(st.grund)}</div>` : ""}${this._eintragAktionen("dokument", dk.schluessel)}</div>
-        <div class="dok-zuordnen"><select data-dok="${esc(dk.schluessel)}" data-gespeichert="${esc(gewaehlt)}"><option value="">automatisch</option><option value="ignorieren" ${gewaehlt === "ignorieren" ? "selected" : ""}>ignorieren</option>${auswahl.map((v) => option(v, gewaehlt)).join("")}</select><button class="knopf" data-aktion="zuordnen" data-dok="${esc(dk.schluessel)}" hidden>übernehmen</button></div></div>`;
+        ${st.art === "offen" && this._imBerater() ? `<div class="dok-zuordnen">${st.befund ? this._beraterKnopf("pruefung", st.befund) : this._beraterKnopf("dokumente", this._dokKennung(dk.schluessel))}</div>` : `<div class="dok-zuordnen"><select data-dok="${esc(dk.schluessel)}" data-gespeichert="${esc(gewaehlt)}"><option value="">automatisch</option><option value="ignorieren" ${gewaehlt === "ignorieren" ? "selected" : ""}>ignorieren</option>${auswahl.map((v) => option(v, gewaehlt)).join("")}</select><button class="knopf" data-aktion="zuordnen" data-dok="${esc(dk.schluessel)}" hidden>übernehmen</button></div>`}</div>`;
     }).join("");
     const anzahl = { offen: 0, ok: 0, ignoriert: 0 };
     doks.forEach(({ st }) => { anzahl[st.art] += 1; });
     const zusammenfassung = anzahl.offen
-      ? `<div class="dok-stand offen"><ha-icon icon="mdi:alert-circle"></ha-icon><div><b>${anzahl.offen} ${anzahl.offen === 1 ? "Dokument braucht" : "Dokumente brauchen"} eine Entscheidung</b> – sie stehen oben. Vertrag wählen oder „ignorieren“, dann „übernehmen“.<div class="klein">${anzahl.ok} zugeordnet · ${anzahl.ignoriert} ignoriert</div></div></div>`
+      ? `<div class="dok-stand offen"><ha-icon icon="mdi:alert-circle"></ha-icon><div><b>${anzahl.offen} ${anzahl.offen === 1 ? "Dokument braucht" : "Dokumente brauchen"} eine Entscheidung</b> – sie stehen oben. ${this._imBerater() ? "„Im Berater entscheiden“ springt direkt zum Eintrag im Persönlichen Assistenten." : "Vertrag wählen oder „ignorieren“, dann „übernehmen“."}<div class="klein">${anzahl.ok} zugeordnet · ${anzahl.ignoriert} ignoriert</div></div></div>`
       : `<div class="dok-stand ok"><ha-icon icon="mdi:check-circle"></ha-icon><div><b>Alle Dokumente zugeordnet</b> – nichts zu tun.<div class="klein">${anzahl.ok} zugeordnet · ${anzahl.ignoriert} ignoriert</div></div></div>`;
     const q = d.status?.quellen || {};
     const quellen = Object.entries(q).map(([k, v]) => `<li><b>${esc({ paperless: "Paperless", drive: "Synology Drive", mail: "Mails", finanzguru: "Finanzguru-Export" }[k] || k)}</b>: ${esc(v.zustand)}${v.datei ? ` (${esc(v.datei)})` : ""}${v.buchungen !== undefined ? ` · ${v.buchungen} Buchungen aus ${v.konten} Konten, Stand ${datum(v.stand)}` : ""}${v.name ? ` (${esc(v.name)})` : ""}${v.treffer !== undefined ? ` · ${v.treffer} Treffer` : ""}${v.relevant !== undefined ? ` · ${v.relevant} relevant` : ""}${v.dateien !== undefined ? ` · ${v.dateien} Dateien` : ""}${v.neu_gelesen !== undefined ? ` · ${v.neu_gelesen} neu gelesen` : ""}${(v.ordner || []).length ? ` · Ordner: ${v.ordner.map((o) => `${esc(o)}${(v.zentral || []).includes(o) ? " (peBs Ordnerstruktur)" : ""}`).join(", ")}${v.automatisch ? " (automatisch gefunden)" : ""}` : ""}${(v.fehlend || []).length ? ` · <span class="warn">fehlt: ${v.fehlend.map(esc).join(", ")}</span>` : ""}${v.text ? ` – ${esc(v.text)}` : ""}</li>`).join("");

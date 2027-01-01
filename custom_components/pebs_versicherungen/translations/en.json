@@ -729,6 +729,42 @@
           "description": "Document details."
         }
       }
+    },
+    "assistent_offen": {
+      "name": "Open decisions (for peBs Assistent)",
+      "description": "Returns the open findings and unassigned documents for the decisions list in peBs Assistent.",
+      "fields": {
+        "mit_verworfen": {
+          "name": "Include closed",
+          "description": "Also return findings that were already answered."
+        }
+      }
+    },
+    "assistent_entscheiden": {
+      "name": "Save decision (for peBs Assistent)",
+      "description": "Called by peBs Assistent when you answer a finding or assign a document there.",
+      "fields": {
+        "gruppe": {
+          "name": "Group",
+          "description": "pruefung or dokumente."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID of the entry."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "The chosen action."
+        },
+        "werte": {
+          "name": "Values",
+          "description": "Values from the form."
+        },
+        "trotzdem": {
+          "name": "Anyway",
+          "description": "No effect."
+        }
+      }
     }
   }
 }

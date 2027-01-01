@@ -729,6 +729,42 @@
           "description": "Angaben aus dem Dokument."
         }
       }
+    },
+    "assistent_offen": {
+      "name": "Offene Entscheidungen (für den peBs Assistenten)",
+      "description": "Liefert die offenen Befunde und die Dokumente ohne Vertrag für „Zu entscheiden“ im peBs Assistenten.",
+      "fields": {
+        "mit_verworfen": {
+          "name": "Mit abgeschlossenen",
+          "description": "Auch beantwortete und zurückgestellte Befunde mitliefern (zum Wieder-Öffnen)."
+        }
+      }
+    },
+    "assistent_entscheiden": {
+      "name": "Entscheidung speichern (für den peBs Assistenten)",
+      "description": "Ruft der peBs Assistent auf, wenn du dort einen Befund beantwortest oder ein Dokument zuordnest.",
+      "fields": {
+        "gruppe": {
+          "name": "Bereich",
+          "description": "pruefung oder dokumente."
+        },
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Befunds oder Dokuments."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "erledigt, hat_sich_erledigt, laeuft, beendet, nicht_aufnehmen, anders, offen – bei Dokumenten zuordnen oder ignorieren."
+        },
+        "werte": {
+          "name": "Werte",
+          "description": "Angaben aus dem Formular (zustand, wieder_am, notiz bzw. vertrag)."
+        },
+        "trotzdem": {
+          "name": "Trotzdem",
+          "description": "Ohne Wirkung, vom Assistenten mitgeschickt."
+        }
+      }
     }
   }
 }

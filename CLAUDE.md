@@ -435,3 +435,23 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Geprüft am 31.12.2026 im Test-Browser (echtes Chrome) nur das Gerüst: alle 10 Reiter mit ihren Erklärungen, Auf- und
   Zuklappen übersteht das Neuzeichnen, Schließen. Die Reiter-Inhalte hatten dabei keine Beispieldaten – wie die übrigen
   aufklappbaren Zeilen (Rückfragen, Notiz, „Angaben korrigieren“ …) mit dem Doppelpfeil aussehen, ist nicht geprüft.
+
+## Entscheiden im peBs Assistenten (ab 1.35.0)
+
+- Wunsch des Nutzers (31.12.2026/1.1.2027): Fragen und Entscheidungen stehen nur noch im Persönlichen Assistenten
+  (peBs Assistent ab 1.114.0, „Zu entscheiden“). Aus dieser Integration: Reiter „Prüfung“ (Befunde), Reiter
+  „Dokumente“ (Dokumente, die eine Entscheidung brauchen) und die Markierungen am Vertrag im Reiter „Verträge“
+  („Wichtig“/„Prüfen“, „keine Zahlung …“) – die bleiben als Anzeige mit Sprung und verschwinden, sobald der Befund
+  im Assistenten beantwortet ist (`_zahlungZeile` zeigt mit Assistent nur noch, solange ein Befund `zahlung` offen ist).
+- Es bleiben in der Karte: Zuordnung eines Dokuments nachträglich ändern (Auswahl bei zugeordneten/ignorierten),
+  Vertrag bearbeiten, Rückfragen an Claude samt „Übernehmen“, „Dokument hochladen“ am Befund `ohne_vertrag`.
+- Regel „jedes Thema nur einmal“ (Nutzer, 1.1.2027): Ein Dokument, das nur wegen „nur Angebot/Antrag“ oder „unklar“
+  offen ist, steht nicht in der Gruppe `dokumente`, solange der Befund `daten_unbestaetigt:<Vertrag>` bzw.
+  `daten_status:<Vertrag>` offen ist – die Karte springt dann zum Befund (`_offenerBefund`, `assistent.dokument_status`).
+- Logik: `assistent.py` (ohne Home Assistant, Test `tests/test_assistent.py`) – Gruppen `pruefung` und `dokumente`;
+  Dokument-Kennung = `kennung()` (FNV-1a, in der Karte `_dokKennung` – beide gleich halten, die Schlüssel sind für den
+  Sprung zu lang). Sonder-Aktionen: `laeuft`, `beendet` (Befund `zahlung`), `nicht_aufnehmen` (`ohne_vertrag`),
+  `zuordnen`/`ignorieren` (Dokument). Dienste `assistent_offen`/`assistent_entscheiden`; gespeichert wird über
+  `async_beantworten`, `async_vertrag_speichern`, `async_dokument_zuordnen` wie aus der Karte.
+- Karte: `_imBerater()`, `_zumBerater(gruppe, id)`, `_beraterKnopf`; `_befund` zeichnet mit Assistent nur Titel,
+  Stand, Vertrag, Rückfragen und den Knopf. In der Karte erklärt unter „Wichtig zu wissen“, „Prüfung“, „Dokumente“.

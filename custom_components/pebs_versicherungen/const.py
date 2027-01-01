@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_versicherungen"
 NAME = "peBs Versicherungen & Verträge"
-VERSION = "1.34.0"
+VERSION = "1.35.0"
 REPO = "https://github.com/bryce2071/peBs-ha-versicherungs-vertrags-uebersicht"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -90,6 +90,8 @@ DIENST_VERTRAG_ANLEGEN = "vertrag_anlegen"
 DIENST_VERTRAG_LOESCHEN = "vertrag_loeschen"
 DIENST_DOKUMENT = "dokument_zuordnen"
 DIENST_ANTWORT = "befund_beantworten"
+DIENST_ASSISTENT_OFFEN = "assistent_offen"  # ab 1.35.0: Befunde und offene Dokumente für „Zu entscheiden“
+DIENST_ASSISTENT_ENTSCHEIDEN = "assistent_entscheiden"  # ab 1.35.0: Antwort aus dem peBs Assistenten
 DIENST_FREISTELLUNG = "freistellung_speichern"
 DIENST_ROLLE = "freistellung_rolle"  # Person: Ehepaar, eigener Pauschbetrag oder nicht zählen
 DIENST_ERTRAG = "ertrag_speichern"

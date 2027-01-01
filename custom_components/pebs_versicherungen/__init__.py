@@ -29,6 +29,8 @@ from .const import (
     AUFTRAG_AKTIONEN,
     DIENST_AKTUALISIEREN,
     DIENST_ANTWORT,
+    DIENST_ASSISTENT_ENTSCHEIDEN,
+    DIENST_ASSISTENT_OFFEN,
     DIENST_AUFTRAG,
     DIENST_AUFTRAG_SPEICHERN,
     DIENST_DATEN,
@@ -184,6 +186,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _dokument(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_dokument_zuordnen(call.data["dokument"], call.data.get("vertrag_id") or None)
 
+    async def _assistent_offen(call: ServiceCall) -> ServiceResponse:
+        return _uebersicht(hass).assistent_offen(bool(call.data.get("mit_verworfen")))
+
+    async def _assistent_entscheiden(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _uebersicht(hass).async_assistent_entscheiden(d["gruppe"], d["id"], d["aktion"], d.get("werte"))
+
     async def _antwort(call: ServiceCall) -> ServiceResponse:
         return await _uebersicht(hass).async_beantworten(call.data["befund_id"], call.data["antwort"],
                                                         call.data.get("notiz"), spaeter=call.data.get("spaeter"))
@@ -254,6 +263,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     anmelden(DIENST_VERTRAG_LOESCHEN, _loeschen, SCHEMA_ID, optional)
     anmelden(DIENST_DOKUMENT, _dokument, SCHEMA_DOKUMENT, optional)
     anmelden(DIENST_ANTWORT, _antwort, SCHEMA_ANTWORT, optional)
+    # ab 1.35.0: Befunde und offene Dokumente stehen im peBs Assistenten unter „Zu entscheiden“
+    anmelden(DIENST_ASSISTENT_OFFEN, _assistent_offen,
+             vol.Schema({vol.Optional("mit_verworfen", default=False): cv.boolean}, extra=vol.REMOVE_EXTRA),
+             SupportsResponse.ONLY)
+    anmelden(DIENST_ASSISTENT_ENTSCHEIDEN, _assistent_entscheiden, vol.Schema({
+        vol.Required("gruppe"): vol.All(cv.string, vol.Length(max=40)),
+        vol.Required("id"): vol.All(cv.string, vol.Length(max=200)),
+        vol.Required("aktion"): vol.All(cv.string, vol.Length(max=40)),
+        vol.Optional("werte"): vol.Any(None, dict),
+        vol.Optional("trotzdem", default=False): cv.boolean,
+    }, extra=vol.REMOVE_EXTRA), optional)
     anmelden(DIENST_FREISTELLUNG, _freistellung, SCHEMA_FREISTELLUNG, optional)
     anmelden(DIENST_ROLLE, _rolle, SCHEMA_ROLLE, optional)
     anmelden(DIENST_ERTRAG, _ertrag, SCHEMA_ERTRAG, optional)

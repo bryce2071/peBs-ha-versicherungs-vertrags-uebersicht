@@ -20,6 +20,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import assistent as assi
 from . import (
     ablageorte,
     auslesen,
@@ -716,6 +717,56 @@ class Uebersicht:
             z.pop(dokument, None)
         await self.async_aktualisieren("Dokument zugeordnet", holen=False)
         return {"dokument": dokument, "vertrag": z.get(dokument)}
+
+    # ------------------------------------------------------------------ peBs Assistent „Zu entscheiden“ (ab 1.35.0)
+
+    def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
+        """Befunde und Dokumente ohne Vertrag als Gruppen für „Zu entscheiden“ im peBs Assistenten."""
+        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis or {}, self._heute(), mit_verworfen)}
+
+    async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
+                                          werte: dict[str, Any] | None) -> dict[str, Any]:
+        """Antwort aus „Zu entscheiden“ – dieselben Wege wie die Karte."""
+        werte = werte or {}
+        if gruppe == assi.GRUPPE_DOKUMENTE:
+            dk = assi.dokument_zu_kennung(self.ergebnis, eid)
+            if dk is None:
+                return {"ok": False, "fehler": "Dieses Dokument gibt es nicht mehr."}
+            if aktion == "ignorieren":
+                await self.async_dokument_zuordnen(dk["schluessel"], "ignorieren")
+                return {"ok": True, "text": "Ignoriert – ändern im Reiter „Dokumente“."}
+            if aktion != "zuordnen":
+                return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+            vid = str(werte.get("vertrag") or "").strip()
+            if not any(v.get("id") == vid for v in (self.ergebnis or {}).get("vertraege") or []):
+                return {"ok": False, "fehler": "Bitte einen Vertrag wählen."}
+            if dk.get("art") == "uebersicht":
+                return {"ok": False, "fehler": "Eine Übersicht lässt sich nur ignorieren."}
+            await self.async_dokument_zuordnen(dk["schluessel"], vid)
+            return {"ok": True, "text": "Zugeordnet."}
+        if gruppe != assi.GRUPPE_PRUEFUNG:
+            return {"ok": False, "fehler": f"Unbekannter Bereich „{gruppe}“."}
+        b = next((x for x in (self.ergebnis or {}).get("pruefung", {}).get("befunde") or [] if x.get("id") == eid), None)
+        if b is None:
+            return {"ok": False, "fehler": "Diesen Befund gibt es nicht mehr."}
+        if aktion == "beendet":
+            sonder = b.get("aktionen") or {}
+            vid = (b.get("vertraege") or [""])[0]
+            if b.get("regel") != "zahlung" or not sonder.get("laeuft") or not vid:
+                return {"ok": False, "fehler": "Zu diesem Befund gehört kein Vertrag, der beendet werden kann."}
+            felder: dict[str, Any] = {"status": "beendet"}
+            if (sonder.get("beendet") or {}).get("ende"):
+                felder["ende"] = sonder["beendet"]["ende"]
+            await self.async_vertrag_speichern(vid, felder)
+            return {"ok": True, "text": "Beim Vertrag als beendet eingetragen."}
+        try:
+            a = assi.befund_antwort(aktion, werte)
+        except ValueError as err:
+            return {"ok": False, "fehler": str(err)}
+        r = await self.async_beantworten(eid, a["antwort"], a["notiz"], spaeter=a["spaeter"])
+        if not r.get("ok", True):
+            return {"ok": False, "fehler": r.get("fehler") or "Nicht gespeichert."}
+        return {"ok": True, "text": r.get("text") or "Gespeichert."}
 
     async def async_beantworten(self, befund_id: str, antwort: str, notiz: str | None,
                                 verbund_von: dict[str, Any] | None = None, spaeter: str | None = None) -> dict[str, Any]:
