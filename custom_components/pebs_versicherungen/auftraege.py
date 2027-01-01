@@ -516,6 +516,8 @@ class Rueckfragen:
             a.update(status="laeuft", gestartet=iso(jetzt), versuche=int(a.get("versuche") or 0) + 1)
         if any(k.get("abhaken") for k in antwort["auftraege"]):  # ab 1.31.0: Claude darf Befunde abhaken
             antwort["erledigt_anleitung"] = rueckfragen.ERLEDIGT_ANLEITUNG
+        if antwort.get("auftraege") and (wissen := self.u.lernen.fuer_claude()):
+            antwort["frueher_geantwortet"] = wissen  # ab 1.40.0: Claude kennt deine früheren Antworten
         self._geaendert()
         return antwort
 

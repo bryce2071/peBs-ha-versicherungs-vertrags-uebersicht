@@ -32,6 +32,7 @@ class Uebersicht:
         self.gespeichert = 0
         self.speicher = SimpleNamespace(async_delay_save=self._speichern)
         self.aufrufe = []
+        self.lernen = SimpleNamespace(fuer_claude=lambda: {"eintraege": []})
 
     def _speichern(self, funktion, verzoegerung=0):
         funktion()

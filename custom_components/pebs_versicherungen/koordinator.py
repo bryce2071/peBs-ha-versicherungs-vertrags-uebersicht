@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import assistent as assi
+from . import lernen as ln
 from . import (
     ablageorte,
     auslesen,
@@ -88,6 +89,7 @@ LEER = {
     "mail_uids": [],
     "eingaben": {"vertraege": {}, "manuell": [], "zuordnung": {}},
     "antworten": {},
+    "lernen": {"wissen": [], "eigene": {}},  # was aus deinen Antworten gelernt wurde (lernen.py)
     "freistellung": {},  # Freistellungsaufträge: Schlüssel → {bank, betrag, seit, fuer}
     "ertraege": {},  # Kapitalerträge von Hand: Jahr → Schlüssel → Betrag bzw. {betrag, steuer, bank, fuer}
     "freistellung_rollen": {},  # Person → paar | eigen | aus (eigene Angabe, sonst automatisch)
@@ -122,6 +124,8 @@ class Uebersicht:
         self.datei_abrufe: deque[dict[str, Any]] = deque(maxlen=20)
         self._sperre = asyncio.Lock()
         self._abmelden: list[Any] = []
+        self.lernen = ln.Lernen(hass, DOMAIN, NAME, lambda: self.daten, lambda hid, wert: self.async_beantworten(hid, wert, None),
+                                lambda: self.async_speichern(), stufen={"schwere": {"mittel": "info"}})
         self._nachholen_ab: Any = None  # Abruf nach einem Verbindungsabbruch (verbindung.py)
         self._nachgeholt = 0
         self._krypto_timer: Any = None
@@ -165,6 +169,7 @@ class Uebersicht:
             await self.async_speichern()
 
     async def async_start(self) -> None:
+        self._abmelden.append(self.lernen.start())
         # Sofort aus den gespeicherten Belegen rechnen, Dokumente erst nach dem Start holen
         await self.async_aktualisieren("Start", holen=False)
         self._abmelden.append(async_call_later(self.hass, START_VERZOEGERUNG_S, self._zeitplan))
@@ -253,6 +258,10 @@ class Uebersicht:
                 return {"status": "fehler", "meldungen": meldungen}
             self._historie(ergebnis)
             self.ergebnis = ergebnis
+            befunde = ergebnis["pruefung"]["befunde"]
+            self.lernen.anwenden(befunde)  # kann „Prüfen“ zur Info machen – deshalb neu zählen
+            for s in ergebnis["pruefung"]["anzahl"]:
+                ergebnis["pruefung"]["anzahl"][s] = sum(1 for b in befunde if b["offen"] and b["schwere"] == s)
             self.status.update({"zustand": "fehler" if meldungen and not ergebnis["vertraege"] else "ok",
                                 "letzter_lauf": dt_util.now().isoformat(timespec="seconds"), "grund": grund,
                                 "meldungen": meldungen})
@@ -722,13 +731,16 @@ class Uebersicht:
 
     def assistent_offen(self, mit_verworfen: bool = False) -> dict[str, Any]:
         """Befunde und Dokumente ohne Vertrag als Gruppen für „Zu entscheiden“ im peBs Assistenten."""
-        return {"ok": True, "name": NAME, "gruppen": assi.gruppen(self.ergebnis or {}, self._heute(), mit_verworfen,
-                                                                  self.rueckfragen.liste)}
+        return {"ok": True, "name": NAME, "gruppen": self.lernen.gruppen(
+            assi.gruppen(self.ergebnis or {}, self._heute(), mit_verworfen, self.rueckfragen.liste),
+            ((self.ergebnis or {}).get("pruefung") or {}).get("befunde"))}
 
     async def async_assistent_entscheiden(self, gruppe: str, eid: str, aktion: str,
                                           werte: dict[str, Any] | None) -> dict[str, Any]:
         """Antwort aus „Zu entscheiden“ – dieselben Wege wie die Karte."""
         werte = werte or {}
+        if gruppe == ln.GRUPPE:  # „Was bedeutet deine Antwort …?“ (lernen.py)
+            return await self.lernen.entscheiden(eid, aktion)
         if gruppe == assi.GRUPPE_VORSCHLAEGE or aktion.startswith("vorschlag:"):  # ab 1.36.0: Claudes Vorschläge
             vid = aktion.split(":", 1)[1] if aktion.startswith("vorschlag:") else eid
             auftrag, _, nr = vid.rpartition(":")
@@ -778,6 +790,7 @@ class Uebersicht:
             return {"ok": False, "fehler": r.get("fehler") or "Nicht gespeichert."}
         return {"ok": True, "text": r.get("text") or "Gespeichert."}
 
+    @ln.lernend
     async def async_beantworten(self, befund_id: str, antwort: str, notiz: str | None,
                                 verbund_von: dict[str, Any] | None = None, spaeter: str | None = None) -> dict[str, Any]:
         """Antwort auf einen Befund (ab 1.30.0 mit den Zuständen von „Zu tun“ im peBs Assistenten, ``hinweise``):

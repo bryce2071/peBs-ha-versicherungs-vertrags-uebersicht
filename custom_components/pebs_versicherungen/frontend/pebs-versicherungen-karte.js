@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.39.0";
+const VERSION = "1.40.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -92,6 +92,8 @@ const datum = (iso) => {
   return s.length === 10 ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : s;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Was du früher zur selben Sache geantwortet hast (lernen.py)
+const wissenHtml = (x) => (x?.wissen?.satz ? `<p class="pebs-wissen"><ha-icon icon="mdi:school-outline"></ha-icon><span>${esc(x.wissen.satz)}</span></p>` : "");
 // Kurzform eines Dokumentschlüssels für den Link (base64url, wie vertraege.datei_id)
 const b64url = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const LINK_GUELTIG_S = 6 * 3600; // signierte Links auf Dateien aus Synology Drive
@@ -3241,6 +3243,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>Auswahl als helles Feld mit Liste (neu in 1.38):</b> Die Art (Sparte) beim Anlegen eines Vertrags ist jetzt wie der Zustand ein helles Feld mit dem jetzigen Wert und einem Pfeil – wie „Gerätekategorie“ in der Geräteverwaltung. Antippen klappt direkt darunter die Liste auf, der jetzige Wert ist blau hinterlegt; bei langen Listen grenzt oben ein Suchfeld ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen übernimmt den Wert, noch einmal aufs Feld tippen klappt ohne Änderung zu.",
       "<b>Auswahllisten von A bis Z (neu in 1.33):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
+      "<b>Lernt aus deinen Antworten (neu in 1.40):</b> Jede Antwort mit „stimmt nicht“, mit Notiz oder mit eigenem Text wird gemerkt. Kommt dieselbe Sache wieder, steht an jedem Befund im blauen Kasten, was du damals geantwortet hast. Hast du dieselbe Sache zweimal mit „stimmt nicht“ beantwortet, steht sie danach nur noch als Info da; Wichtiges bleibt immer wichtig. Auch Claude bekommt deine letzten Antworten mit und soll Gleiches nicht noch einmal vorschlagen. Gespeichert bleiben die letzten 300 Antworten; nimmst du eine zurück, ist sie auch hier weg.<br><b>Unklare Antworten:</b> Versteht die Karte eine eigene Antwort nicht, steht der Eintrag auf „zu klären“, und der Persönliche Assistent fragt unter „Zu entscheiden“ einmal, was sie bedeutet. Das gilt danach in allen peBs-Karten.",
       "<b>„Stimmt nicht“ und eigene Antworten (neu in 1.39):</b> In der Auswahl „Zustand“ gibt es unter „abschließen“ jetzt <b>stimmt nicht</b> – für Hinweise, die falsch sind. Der Hinweis ist damit abgeschlossen, ohne dass etwas zu tun war; schreib in die Notiz, was wirklich war. Über das Suchfeld der Liste („Suchen oder neu …“) kannst du auch eine <b>eigene Antwort</b> eintippen, z. B. „ist längst bezahlt“: Die Integration liest daraus den passenden Zustand (erledigt, stimmt nicht, später …); erkennt sie nichts, steht der Hinweis auf „zu klären“ und zeigt deinen Text. Eigene Antworten stehen danach unter „eigene Antworten“ in der Liste, solange ein Hinweis sie trägt. Im Persönlichen Assistenten steht dafür unter „Anders beantworten …“ der Zustand „stimmt nicht“ und das Feld „Eigene Antwort“. Gespeichert bleibt eine Antwort so lange wie der Hinweis selbst.",
       "<b>Zustand als helles Feld mit Liste (neu in 1.37):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
@@ -4776,7 +4779,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       return `<div class="befund im-berater ${zu ? "erledigt" : ""} ${st === "spaeter" ? "zurueck" : ""}${zielB ? " ziel" : ""}" data-befund-id="${esc(b.id)}" data-anker="befund:${esc(b.id)}">
       <div class="b-kopf">${this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._cz(this._czIds(`befund:${b.id}`))}</div>
       ${stand ? `<div class="klein">${esc(stand)}</div>` : ""}${!kompakt && vs ? `<div class="klein">Vertrag: ${vs}</div>` : ""}${this._auftraegeHtml({ art: "befund", id: b.id })}
-      <div class="knoepfe klein">${this._beraterKnopf("pruefung", b.id, offenB)}${hoch}${this._frageDetails({ art: "befund", id: b.id })}</div></div>`;
+      ${kompakt ? "" : wissenHtml(b)}<div class="knoepfe klein">${this._beraterKnopf("pruefung", b.id, offenB)}${hoch}${this._frageDetails({ art: "befund", id: b.id })}</div></div>`;
     }
     const ohneTun = zu ? STATUS_OHNE_TUN[st] || "" : "";
     const a = b.antwort;
@@ -4789,7 +4792,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     return `<div class="befund ${zu ? "erledigt" : ""} ${ohneTun ? "ohne-tun" : ""} ${st === "spaeter" ? "zurueck" : ""}${ziel ? " ziel" : ""}" data-befund-id="${esc(b.id)}" data-anker="befund:${esc(b.id)}">
       <div class="b-kopf">${this._hHaken(b)}${this._schwere(b.schwere)}<b>${esc(b.titel)}</b>${this._cz(this._czIds(`befund:${b.id}`))}</div>
       <div class="b-zahlen">${b.ersparnis ? `<span class="spar">Ersparnis bis ${eur0(b.ersparnis)}/Jahr${b.ersparnis_art === "geschaetzt" ? " (geschätzt)" : ""}</span>` : ""}${b.mehrkosten ? `<span class="rauf">+${eur0(b.mehrkosten)}/Jahr</span>` : ""}${b.erstattung ? `<span class="spar">Erstattung möglich: ${eur(b.erstattung)}</span>` : ""}${b.frist ? `<span class="frist">Frist ${datum(b.frist)}${tageBis(b.frist) >= 0 ? ` (in ${tageBis(b.frist)} Tagen)` : " (vorbei)"}</span>` : ""}${b.erstmals ? `<span class="seit">seit ${datum(b.erstmals)}</span>` : ""}</div>
-      <p>${esc(b.text)}</p>${b.tipp ? `<p class="tipp"><ha-icon icon="mdi:lightbulb-outline"></ha-icon> ${esc(b.tipp)}</p>` : ""}
+      <p>${esc(b.text)}</p>${wissenHtml(b)}${b.tipp ? `<p class="tipp"><ha-icon icon="mdi:lightbulb-outline"></ha-icon> ${esc(b.tipp)}</p>` : ""}
       ${!kompakt && vertraege ? `<div class="klein">Vertrag: ${vertraege}</div>` : ""}${this._quellen(b.quellen)}${this._befundStand(b)}${this._befundWg(b)}${this._verbundBefund(b)}${this._auftraegeHtml({ art: "befund", id: b.id })}${knoepfe}</div>`;
   }
 
@@ -4924,7 +4927,7 @@ class PebsVersicherungenKarte extends HTMLElement {
     const a = b.antwort;
     const st = a?.status || "offen";
     const antwort = a && (st !== "offen" || a.notiz) ? `Deine Antwort: ${st === "spaeter" ? `später – ab ${datum(a.spaeter)}` : STATUS_NAME[st] || st}${a.zeit ? ` am ${datum(a.zeit)}` : ""}${a.notiz ? ` – ${a.notiz}` : ""}` : "";
-    const text = [zahlen, b.text, b.tipp ? `Tipp: ${b.tipp}` : "", vertraege.length ? `Vertrag: ${vertraege.join(", ")}` : "", this._quellenZeilen(b.quellen), antwort]
+    const text = [zahlen, b.text, b.wissen?.satz, b.tipp ? `Tipp: ${b.tipp}` : "", vertraege.length ? `Vertrag: ${vertraege.join(", ")}` : "", this._quellenZeilen(b.quellen), antwort]
       .filter(Boolean).join("\n\n");
     return PebsWeitergeben.knoepfe(this, { id: `befund:${b.id}`, titel: `${SCHWERE_TEXT[b.schwere] || "Hinweis"}: ${b.titel}`, aufgabe: b.titel, text, quelle: HERKUNFT, tags: ["Versicherungen"] });
   }
@@ -5542,6 +5545,8 @@ class PebsVersicherungenKarte extends HTMLElement {
       .chip.spaeter { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 50%, transparent); }
       .chip.wieder { background: var(--akzent); color: var(--text-primary-color, #fff); border-color: var(--akzent); font-weight: 600; }
       .klein-link { font-size: 11px; text-decoration: underline; }
+      .pebs-wissen { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0; padding: 5px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; background: color-mix(in srgb, var(--info-color, #039be5) 10%, transparent); border: 1px solid color-mix(in srgb, var(--info-color, #039be5) 40%, transparent); }
+      .pebs-wissen ha-icon { --mdc-icon-size: 18px; flex: none; color: var(--info-color, #039be5); }
       .st-wahl { border: 1px solid var(--rand); border-radius: 10px; background: transparent; color: var(--ink2); font: inherit; font-size: 11px; padding: 0 4px; height: 20px; cursor: pointer; }
       .st-wahl option, .st-wahl optgroup { color: initial; }
       .st-wahl.st-zu_pruefen { color: ${dunkel ? "#f5c542" : "#8a6100"}; border-color: color-mix(in srgb, #f2a600 60%, transparent); font-weight: 600; }
