@@ -15,7 +15,7 @@
  * Tarife mit versicherten Risiken; der Originalwortlaut kommt beim Aufklappen über den Dienst tarif_text.
  * Übersicht: ein Befund antippen springt in die Prüfung – bündig unter der Kopfleiste von Home Assistant.
  */
-const VERSION = "1.38.0";
+const VERSION = "1.39.0";
 const DOMAIN = "pebs_versicherungen";
 const STATUS_SENSOR = "sensor.pebs_versicherungen_status";
 // peBs Familienaufgaben: Karte (Formular „Neue Aufgabe“ für andere Karten) und Sensor mit dem Link auf ihre Seite
@@ -36,10 +36,10 @@ const SCHWERE_ICON = { hoch: "mdi:alert-circle", mittel: "mdi:alert", info: "mdi
 // Befunde abhaken (ab 1.30.0) – dieselben Zustände wie „Zu tun“ im peBs Assistenten, gleich in den peBs-Karten mit
 // Hinweisen. Abgeschlossen sind erledigt und die drei ohne Tun (nichts zu tun, nein – mache ich nicht, ignoriert);
 // „später“ stellt einen Befund bis zu einem Tag zurück.
-const AUFGABE_STATUS = [["offen", "offen"], ["zu_pruefen", "zu prüfen"], ["zu_klaeren", "zu klären"], ["wartet", "wartet auf Antwort"], ["erledigt", "erledigt"], ["hat_sich_erledigt", "nichts zu tun"], ["abgelehnt", "nein – mache ich nicht"], ["ignoriert", "ignoriert"]];
+const AUFGABE_STATUS = [["offen", "offen"], ["zu_pruefen", "zu prüfen"], ["zu_klaeren", "zu klären"], ["wartet", "wartet auf Antwort"], ["erledigt", "erledigt"], ["hat_sich_erledigt", "nichts zu tun"], ["abgelehnt", "nein – mache ich nicht"], ["ignoriert", "ignoriert"], ["falsch", "stimmt nicht"]];
 const STATUS_NAME = { ...Object.fromEntries(AUFGABE_STATUS), spaeter: "später" };
-const STATUS_ABSCHLUSS = ["erledigt", "hat_sich_erledigt", "abgelehnt", "ignoriert"];
-const STATUS_OHNE_TUN = { hat_sich_erledigt: "mdi:minus-circle-outline", abgelehnt: "mdi:close-circle-outline", ignoriert: "mdi:cancel" };
+const STATUS_ABSCHLUSS = ["erledigt", "hat_sich_erledigt", "abgelehnt", "ignoriert", "falsch"];
+const STATUS_OHNE_TUN = { hat_sich_erledigt: "mdi:minus-circle-outline", abgelehnt: "mdi:close-circle-outline", ignoriert: "mdi:cancel", falsch: "mdi:alert-remove-outline" };
 const tagIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const tagPlus = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return tagIso(d); };
 const monatPlus = (n) => {
@@ -51,10 +51,19 @@ const monatPlus = (n) => {
 const tagText = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: String(iso).slice(0, 4) === String(new Date().getFullYear()) ? undefined : "2-digit" });
 const SPAETER_WAHL = [["Morgen", () => tagPlus(1)], ["In 3 Tagen", () => tagPlus(3)], ["In 1 Woche", () => tagPlus(7)], ["In 2 Wochen", () => tagPlus(14)], ["In 1 Monat", () => monatPlus(1)]];
 // Auswahl an jedem Befund: was noch zu tun ist (mit „später …“), darunter die Abschlüsse – wie im Assistenten
-const statusWahl = (st, spaeter = "") => [
-  ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
-  ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
-].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${k}" ${k === st ? "selected" : ""}>${n}</option>`).join("")}</optgroup>`).join("");
+const EIGENE_ANTWORTEN = new Set();
+const stEsc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// eigene Antworten (ab 1.39): Wert „eigen:<Text>“, gesammelt aus den Hinweisen, die eine tragen
+const statusWahl = (st, spaeter = "", eigen = "") => {
+  if (eigen) EIGENE_ANTWORTEN.add(String(eigen));
+  const eigene = [...EIGENE_ANTWORTEN].sort((a, b) => a.localeCompare(b, "de")).map((t) => [`eigen:${t}`, t]);
+  const wahl = eigen ? `eigen:${eigen}` : st;
+  return [
+    ["noch zu tun", [...AUFGABE_STATUS.filter(([k]) => !STATUS_ABSCHLUSS.includes(k)), ["spaeter", st === "spaeter" && spaeter ? `später – ab ${tagText(spaeter)}` : "später …"]]],
+    ["abschließen", AUFGABE_STATUS.filter(([k]) => STATUS_ABSCHLUSS.includes(k))],
+    ...(eigene.length ? [["eigene Antworten", eigene]] : []),
+  ].map(([titel, liste]) => `<optgroup label="${titel}">${liste.map(([k, n]) => `<option value="${stEsc(k)}" ${k === wahl ? "selected" : ""}>${stEsc(n)}</option>`).join("")}</optgroup>`).join("");
+};
 const STATUS_TEXT = { aktiv: "aktiv", beitragsfrei: "beitragsfrei", gekuendigt: "gekündigt", beendet: "beendet",
   unklar: "unklar", unbestaetigt: "unbestätigt" };
 const ZAHLWEISEN = ["monatlich", "vierteljährlich", "halbjährlich", "jährlich", "einmalig"];
@@ -3232,6 +3241,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       "<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach. In Diagrammen zeigt ein Tipp auf einen Balken, Punkt oder ein Stück die Werte in einem Zettel: Er bleibt stehen, bis du daneben tippst, lässt sich markieren und hat „Kopieren“ für alles.",
       "<b>Auswahl als helles Feld mit Liste (neu in 1.38):</b> Die Art (Sparte) beim Anlegen eines Vertrags ist jetzt wie der Zustand ein helles Feld mit dem jetzigen Wert und einem Pfeil – wie „Gerätekategorie“ in der Geräteverwaltung. Antippen klappt direkt darunter die Liste auf, der jetzige Wert ist blau hinterlegt; bei langen Listen grenzt oben ein Suchfeld ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen übernimmt den Wert, noch einmal aufs Feld tippen klappt ohne Änderung zu.",
       "<b>Auswahllisten von A bis Z (neu in 1.33):</b> Auswahllisten mit Namen – zum Beispiel Personen, Kategorien, Konten oder Gruppen – sind alphabetisch sortiert, ebenso die Vorschläge, die beim Tippen in einem Feld erscheinen. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. Einträge wie „alle“, „automatisch“ oder „bitte wählen“ bleiben oben, ein Eintrag zum Neuanlegen bleibt unten. Listen mit eigener Reihenfolge – Zeiträume, Jahre, Sortierung, Zustand, Einheiten – bleiben, wie sie sind.",
+      "<b>„Stimmt nicht“ und eigene Antworten (neu in 1.39):</b> In der Auswahl „Zustand“ gibt es unter „abschließen“ jetzt <b>stimmt nicht</b> – für Hinweise, die falsch sind. Der Hinweis ist damit abgeschlossen, ohne dass etwas zu tun war; schreib in die Notiz, was wirklich war. Über das Suchfeld der Liste („Suchen oder neu …“) kannst du auch eine <b>eigene Antwort</b> eintippen, z. B. „ist längst bezahlt“: Die Integration liest daraus den passenden Zustand (erledigt, stimmt nicht, später …); erkennt sie nichts, steht der Hinweis auf „zu klären“ und zeigt deinen Text. Eigene Antworten stehen danach unter „eigene Antworten“ in der Liste, solange ein Hinweis sie trägt. Im Persönlichen Assistenten steht dafür unter „Anders beantworten …“ der Zustand „stimmt nicht“ und das Feld „Eigene Antwort“. Gespeichert bleibt eine Antwort so lange wie der Hinweis selbst.",
       "<b>Zustand als helles Feld mit Liste (neu in 1.37):</b> Der Zustand eines Eintrags ist kein Auswahlfeld des Geräts mehr, sondern ein helles Feld mit dem jetzigen Zustand und einem Pfeil – so wie „Gerätekategorie“ in der Geräteverwaltung und „Stand“ in der Hausanalyse. Antippen klappt direkt darunter die Liste auf: der jetzige Zustand ist blau hinterlegt, oben grenzt ein Suchfeld die Liste ein (die Tastatur geht erst auf, wenn du hineintippst). Eine Zeile antippen speichert sofort wie bisher; noch einmal aufs Feld tippen klappt die Liste ohne Änderung zu.",
       "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       "<b>Zuletzt aktualisiert (neu in 1.29):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
@@ -4697,7 +4707,7 @@ class PebsVersicherungenKarte extends HTMLElement {
       s.wieder ? `<span class="chip wieder"><ha-icon icon="mdi:alarm"></ha-icon>wieder da</span>` : "",
       st === "spaeter" ? `<span class="chip spaeter"><ha-icon icon="mdi:alarm-snooze"></ha-icon>kommt ${esc(tagText(s.spaeter))} wieder</span><button class="link klein-link" data-aktion="h-zurueckholen" data-id="${esc(b.id)}" data-spaeter="${esc(s.spaeter)}">jetzt zurückholen</button>` : "",
       marke ? `<span class="chip ${st === "erledigt" ? "gut" : ""}">${esc(marke)}</span>` : "",
-      `<select class="st-wahl st-${esc(st)}" data-hinweis="${esc(b.id)}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="Zustand ändern" aria-label="Zustand von „${esc(b.titel || "")}“">${statusWahl(st, s.spaeter)}</select>`,
+      `<select class="st-wahl st-${esc(st)}" data-pebs-aw-neu data-hinweis="${esc(b.id)}" data-vorher="${esc(st)}" data-spaeter="${esc(s.spaeter || "")}" title="Zustand ändern" aria-label="Zustand von „${esc(b.titel || "")}“">${statusWahl(st, s.spaeter, s.eigen)}</select>`,
     ].join("")}</div>${s.notiz ? `<div class="antwort"><ha-icon icon="mdi:note-text-outline"></ha-icon> Notiz: ${esc(s.notiz)}</div>` : ""}`;
   }
 
@@ -4827,7 +4837,8 @@ class PebsVersicherungenKarte extends HTMLElement {
   async _hStatusWahl(el) {
     const id = el.dataset.hinweis;
     const vorher = el.dataset.vorher || "offen";
-    const neu = el.value;
+    const wahl = el.selectedOptions && el.selectedOptions[0];
+      const neu = wahl && wahl.hasAttribute("data-pebs-aw-eigen") ? `eigen:${el.value.trim()}` : el.value; // neu eingetippt = eigene Antwort
     el.blur();
     const zurueck = { status: vorher, spaeter: el.dataset.spaeter || "" };
     if (neu === "spaeter") { // erst den Tag wählen – ein Tipp darauf stellt zurück

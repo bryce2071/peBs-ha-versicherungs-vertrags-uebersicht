@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_versicherungen"
 NAME = "peBs Versicherungen & Verträge"
-VERSION = "1.38.0"
+VERSION = "1.39.0"
 REPO = "https://github.com/bryce2071/peBs-ha-versicherungs-vertrags-uebersicht"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -105,7 +105,7 @@ DIENST_TARIF_TEXT = "tarif_text"  # Karte: Originalwortlaut der Tarife eines Ver
 # ab 1.30.0 die Zustände von „Zu tun“ im peBs Assistenten (hinweise.STATUS), dazu „spaeter“ (mit Tag) und „notiz“;
 # die alten Werte gelten weiter (gewollt = nichts zu tun, geaendert = erledigt, zuruecksetzen = offen)
 ANTWORTEN = ("offen", "zu_pruefen", "zu_klaeren", "wartet", "spaeter", "erledigt", "hat_sich_erledigt", "abgelehnt",
-             "ignoriert", "notiz", "gewollt", "geaendert", "zuruecksetzen", "ignorieren", "nichts_zu_tun", "nein")
+             "ignoriert", "falsch", "stimmt_nicht", "notiz", "gewollt", "geaendert", "zuruecksetzen", "ignorieren", "nichts_zu_tun", "nein")
 # peBs-Verbund (ab 1.25.0): Zentrale im peBs Assistenten (ab 1.69.0, docs/verbund.md dort)
 DIENST_VERBUND_EINTRAEGE = "verbund_eintraege"  # Befunde mit Stand, Thema, Bezügen und Link (nur Antwort)
 DIENST_VERBUND_STATUS = "verbund_status"  # Stand aus der Zentrale (in einer anderen Integration erledigt …)

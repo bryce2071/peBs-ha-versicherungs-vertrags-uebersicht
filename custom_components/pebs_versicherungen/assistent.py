@@ -25,7 +25,7 @@ from . import hinweise as hs
 GRUPPE_PRUEFUNG = "pruefung"
 GRUPPE_DOKUMENTE = "dokumente"
 GRUPPE_VORSCHLAEGE = "vorschlaege"  # ab 1.36.0: Vorschläge aus Claudes Antworten auf Rückfragen
-FORM_ZUSTAND = ("zu_pruefen", "zu_klaeren", "wartet", "spaeter", "abgelehnt", "ignoriert")
+FORM_ZUSTAND = ("zu_pruefen", "zu_klaeren", "wartet", "spaeter", "falsch", "abgelehnt", "ignoriert")
 SCHWERE_NAME = {"hoch": "Wichtig", "mittel": "Prüfen", "info": "Hinweis"}
 DOK_BEFUND = {"unbestaetigt": "daten_unbestaetigt", "unklar": "daten_status"}
 
@@ -61,6 +61,9 @@ def _felder(st: str, spaeter: str, notiz: str) -> list[dict[str, Any]]:
         {"key": "wieder_am", "name": "Später: wieder zeigen am", "typ": "datum", "wert": spaeter,
          "hinweis": "Nur bei „später“. Leer lassen = in 30 Tagen."},
         {"key": "notiz", "name": "Notiz", "typ": "text", "wert": notiz},
+        {"key": "eigene_antwort", "name": "Eigene Antwort (statt Zustand)", "typ": "text", "wert": "",
+         "hinweis": "Freier Text, z. B. „ist längst bezahlt“. Er wird gedeutet (erledigt, stimmt nicht …); "
+                    "gelingt das nicht, steht der Hinweis auf „zu klären“."},
     ]
 
 
@@ -164,6 +167,10 @@ def befund_antwort(aktion: str, werte: dict[str, Any] | None) -> dict[str, Any]:
     if aktion != "anders":
         raise ValueError(f"Unbekannte Aktion „{aktion}“.")
     zustand = str(werte.get("zustand") or "").strip()
+    eigen = " ".join(str(werte.get("eigene_antwort") or "").split())[:60]
+    if eigen:  # eigene Antwort geht vor dem Zustand
+        return {"antwort": "eigen:" + eigen, "spaeter": str(werte.get("wieder_am") or "").strip()[:10] or None,
+                "notiz": str(werte.get("notiz") or "").strip() or None}
     if zustand not in FORM_ZUSTAND:
         raise ValueError("Bitte einen Zustand wählen.")
     spaeter = str(werte.get("wieder_am") or "").strip()[:10] or None

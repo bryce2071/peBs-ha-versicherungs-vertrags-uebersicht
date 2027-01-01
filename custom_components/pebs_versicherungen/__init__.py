@@ -73,7 +73,7 @@ SCHEMA_ANLEGEN = vol.Schema({vol.Required("name"): cv.string, vol.Optional("numm
                              **{k: v for k, v in _FELDER.items() if str(k) != "name"}})
 SCHEMA_ID = vol.Schema({vol.Required("vertrag_id"): cv.string})
 SCHEMA_DOKUMENT = vol.Schema({vol.Required("dokument"): cv.string, vol.Optional("vertrag_id", default=""): cv.string})
-SCHEMA_ANTWORT = vol.Schema({vol.Required("befund_id"): cv.string, vol.Required("antwort"): vol.In(ANTWORTEN),
+SCHEMA_ANTWORT = vol.Schema({vol.Required("befund_id"): cv.string, vol.Required("antwort"): vol.Any(vol.In(ANTWORTEN), vol.Match(r"^eigen:\S.{0,79}$")),
                              vol.Optional("notiz"): cv.string, vol.Optional("spaeter"): cv.string})
 SCHEMA_FREISTELLUNG = vol.Schema({
     vol.Required("bank"): cv.string,

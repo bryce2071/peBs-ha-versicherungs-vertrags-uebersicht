@@ -159,6 +159,7 @@
         "hat_sich_erledigt": "nothing to do",
         "abgelehnt": "no – won't do",
         "ignoriert": "ignored",
+        "falsch": "not true",
         "notiz": "Note only",
         "gewollt": "Intended (= nothing to do)",
         "geaendert": "I changed it (= done)",
