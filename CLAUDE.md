@@ -540,3 +540,8 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Antworten statt „in der Karte zuordnen“: `daten_person` → `person:<id>`, `daten_unbestaetigt`/`daten_status` →
   `status:aktiv`/`status:beendet`, `ohne_vertrag` → Hochladen. Neue Regeln in `pruefung.py` müssen hier Belege haben.
   Test: `test_jede_frage_bringt_ihre_belege_mit`.
+
+### „Was bedeutet deine Antwort …?“ zeigt die Hinweise dazu (ab 1.41.1)
+
+- `lernen.py` (gleich in allen Integrationen damit): Die Frage bringt unter `details` die Hinweise mit, bei denen so geantwortet
+  wurde – Titel, Tag, Text, Notiz (Regel vom 2.1.2027: Jede Frage bringt alles zum Beantworten mit).
