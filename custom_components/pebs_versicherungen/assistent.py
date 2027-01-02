@@ -21,6 +21,8 @@ from __future__ import annotations
 from typing import Any
 
 from . import hinweise as hs
+from .const import DATEI_URL
+from .vertraege import datei_id
 
 GRUPPE_PRUEFUNG = "pruefung"
 GRUPPE_DOKUMENTE = "dokumente"
@@ -51,6 +53,116 @@ def kennung(schluessel: Any) -> str:
     for b in str(schluessel or "").encode("utf-8"):
         h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
     return f"d{h:08x}"
+
+
+# ---------------------------------------------------------------- Belege zu jeder Frage (ab 1.41.0)
+# Regel des Nutzers vom 2.1.2027: Jede Frage bringt alles mit, was man zum Beantworten braucht – Dokumente zum Öffnen,
+# Vertragsdaten, Zahlungen, Quellen. Nie nur ein Name, nie „ansehen kannst du es in der Karte“.
+
+MAX_DOKUMENTE = 8
+
+
+def _eur2(x: Any) -> str:
+    return f"{float(x):,.2f} €".replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def datei_felder(dk: dict[str, Any]) -> dict[str, Any]:
+    """Womit der Assistent das Dokument im Eintrag zeigt: Paperless-Kennung oder Adresse der Datei aus Synology Drive."""
+    s = str(dk.get("schluessel") or "")
+    if s.startswith("paperless:") and s[10:].isdigit():
+        return {"paperless_id": int(s[10:])}
+    if s.startswith("drive:"):
+        return {"datei": f"{DATEI_URL}/{datei_id(s)}"}
+    return {}
+
+
+def _dokument_zeilen(vertraege: list[dict[str, Any]], zuerst: dict[str, str]) -> list[dict[str, Any]]:
+    """Die Dokumente der Verträge, neueste zuerst; `zuerst` (Schlüssel → Text) steht oben – z. B. die beiden
+    Rechnungen, aus denen eine Beitragserhöhung stammt."""
+    alle: dict[str, dict[str, Any]] = {}
+    for v in vertraege:
+        for d in v.get("dokumente") or []:
+            if d.get("schluessel") and datei_felder(d):
+                alle.setdefault(str(d["schluessel"]), d)
+    rest = sorted((k for k in alle if k not in zuerst), key=lambda k: str(alle[k].get("datum") or ""), reverse=True)
+    aus = []
+    for k in [*(k for k in zuerst if k in alle), *rest][:MAX_DOKUMENTE]:
+        d = alle[k]
+        aus.append({"id": f"dok:{kennung(k)}", "datum": str(d.get("datum") or "")[:10], "titel": str(d.get("titel") or k),
+                    "text": zuerst.get(k, ""), "angaben": [["Art", str(d.get("art") or "")]], **datei_felder(d)})
+    return aus
+
+
+def _vertrag_tabelle(vertraege: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    aus: list[dict[str, Any]] = []
+    for v in vertraege[:4]:
+        vor = f"{v.get('name')}: " if len(vertraege) > 1 else ""
+        beitrag = f"{_eur2(v['beitrag'])} {v.get('zahlweise') or ''}".strip() if v.get("beitrag") is not None else ""
+        if v.get("jahresbeitrag") is not None:
+            beitrag = f"{beitrag} ({_eur2(v['jahresbeitrag'])} im Jahr)".strip()
+        for name, wert in (("Versicherer", v.get("versicherer")), ("Produkt", v.get("produkt")),
+                           ("Vertragsnummer", v.get("nummer")), ("Beitrag", beitrag), ("Status", v.get("status")),
+                           ("Person", ", ".join(v.get("personen_namen") or [])), ("Objekt", v.get("objekt")),
+                           ("Beginn", _datum(v.get("beginn")) if v.get("beginn") else ""),
+                           ("Ablauf", _datum(v.get("ablauf")) if v.get("ablauf") else ""),
+                           ("Kündigen bis", _datum(v.get("kuendigen_bis")) if v.get("kuendigen_bis") else ""),
+                           ("Zuletzt bezahlt", _datum((v.get("zahlung") or {}).get("letzte"))
+                            if (v.get("zahlung") or {}).get("letzte") else "")):
+            if wert:
+                aus.append({"name": vor + name, "wert": str(wert)})
+    return aus
+
+
+def _krypto_zeilen(erg: dict[str, Any]) -> list[dict[str, Any]]:
+    posten = [p for p in (erg.get("krypto") or {}).get("posten") or [] if isinstance(p, dict)]
+    return [{"id": f"kauf:{i}", "datum": str(p.get("datum") or "")[:10], "titel": f"Kauf {float(p.get('menge') or 0):.8f}",
+             "betrag": p.get("kosten_eur") if isinstance(p.get("kosten_eur"), (int, float)) else None,
+             "angaben": [["Steuerfrei ab", _datum(p.get("steuerfrei_ab"))]] if p.get("steuerfrei_ab") else []}
+            for i, p in enumerate(sorted(posten, key=lambda p: str(p.get("datum") or ""))[:12])]
+
+
+def befund_belege(b: dict[str, Any], erg: dict[str, Any]) -> dict[str, Any]:
+    """Alles, worauf der Befund beruht: `tabelle` (Vertragsdaten), `details` (Dokumente bzw. Zahlungen, jede Datei
+    einzeln zu öffnen), `quellen` (anklickbar, ab peBs Assistent 1.119.0). Genau ein Dokument → direkt am Eintrag."""
+    je_id = {v["id"]: v for v in erg.get("vertraege") or []}
+    vs = [je_id[i] for i in b.get("vertraege") or [] if i in je_id]
+    zuerst: dict[str, str] = {}
+    a = b.get("aenderung") or {}
+    for v in vs if a else []:
+        for p in v.get("verlauf") or []:
+            if p.get("dokument") and p.get("datum") in (a.get("bis"), a.get("von")):
+                zuerst[str(p["dokument"])] = (f"{'Neuer' if p['datum'] == a['bis'] else 'Alter'} Beitrag: "
+                                              f"{_eur2(p['jahresbeitrag'])} im Jahr ab {_datum(p['datum'])}")
+    zuerst = dict(sorted(zuerst.items(), key=lambda x: not x[1].startswith("Neuer")))
+    zeilen = _dokument_zeilen(vs, zuerst)
+    if not vs and str(b.get("regel") or "").startswith("fsa"):  # Freistellungsauftrag: Unterlagen dieser Bank
+        bank = str(b.get("id") or "").rsplit(":", 1)[-1].lower()
+        zeilen = _dokument_zeilen([{"dokumente": [d for d in erg.get("dokumente") or [] if len(bank) > 2 and bank in
+                                                  f"{d.get('titel')} {d.get('versicherer')}".lower()]}], {})
+    dok_anzahl = len(zeilen)
+    regel = b.get("regel")
+    if regel == "ohne_vertrag":
+        r = next((r for r in (erg.get("konto") or {}).get("ohne_vertrag") or []
+                  if f"ohne_vertrag:{r.get('schluessel')}" == b.get("id")), {})
+        zeilen += [{"id": f"zahl:{i}", "datum": z["datum"], "titel": f"Zahlung an {r.get('empfaenger') or ''}".strip(),
+                    "betrag": z["betrag"]} for i, z in enumerate(reversed(r.get("zahlungen") or []))]
+    elif str(regel or "").startswith("krypto"):
+        zeilen += _krypto_zeilen(erg)
+    aus: dict[str, Any] = {}
+    if tab := _vertrag_tabelle(vs):
+        aus.update(tabelle=tab, tabelle_titel="Vertrag" if len(vs) == 1 else "Verträge")
+    if dok_anzahl == 1 and len(zeilen) == 1:
+        aus.update({k: zeilen[0][k] for k in ("paperless_id", "datei") if k in zeilen[0]})
+    elif zeilen:
+        aus["details"] = zeilen
+        aus["details_titel"] = (f"{dok_anzahl} Dokumente zum Ansehen" if dok_anzahl else
+                                f"{len(zeilen)} Zahlungen" if regel == "ohne_vertrag" else "Einzelheiten")
+    if q := [{"titel": x["name"], "url": x["url"]} for x in b.get("quellen") or []
+             if isinstance(x, dict) and x.get("name") and x.get("url")]:
+        aus["quellen"] = q
+    if bez := b.get("bezuege"):
+        aus["bezuege"] = list(bez)
+    return aus
 
 
 def _felder(st: str, spaeter: str, notiz: str) -> list[dict[str, Any]]:
@@ -115,7 +227,8 @@ def vorschlag_ziele(befunde: list[dict[str, Any]] | None,
 
 
 def befund_eintrag(b: dict[str, Any], namen: dict[str, str], heute: str,
-                   vorschlaege: list[tuple[dict[str, Any], int, dict[str, Any]]] | None = None) -> tuple[dict[str, Any], bool]:
+                   vorschlaege: list[tuple[dict[str, Any], int, dict[str, Any]]] | None = None,
+                   personen: list[dict[str, Any]] | None = None) -> tuple[dict[str, Any], bool]:
     """Ein Befund als Eintrag – (eintrag, offen). ``vorschlaege``: Claudes offene Vorschläge zu diesem Befund."""
     a = b.get("antwort") or {}
     st = str(a.get("status") or "offen")
@@ -144,7 +257,14 @@ def befund_eintrag(b: dict[str, Any], namen: dict[str, str], heute: str,
         akt.append({"key": "beendet", "name": f"Ist beendet (zum {_datum(ende)})" if ende else "Ist beendet",
                     "icon": "mdi:file-document-remove-outline",
                     "frage": "Status „beendet“ beim Vertrag eintragen?"})
+    elif b.get("regel") == "daten_person":  # ab 1.41.0: hier antworten statt „in der Karte zuordnen“
+        akt += [{"key": f"person:{p['id']}", "name": p["name"], "icon": "mdi:account-outline"} for p in personen or []]
+    elif b.get("regel") in ("daten_unbestaetigt", "daten_status"):
+        akt.append({"key": "status:aktiv", "name": "Ja, der Vertrag läuft", "icon": "mdi:play-circle-outline"})
+        akt.append({"key": "status:beendet", "icon": "mdi:file-document-remove-outline",
+                    "name": "Nicht abgeschlossen" if b["regel"] == "daten_unbestaetigt" else "Ist beendet"})
     elif b.get("regel") == "ohne_vertrag":
+        akt.append({"key": "hochladen", "name": "Dokument hochladen", "icon": "mdi:upload", "art": "hochladen"})
         akt.append({"key": "nicht_aufnehmen", "name": "Nicht aufnehmen", "icon": "mdi:close-circle-outline"})
     for auftrag, nr, v in vorschlaege or []:  # ab 1.36.0
         akt.append({"key": f"vorschlag:{vorschlag_id(auftrag.get('id'), nr)}", "icon": "mdi:lightbulb-on-outline",
@@ -206,8 +326,8 @@ def dokument_eintrag(dk: dict[str, Any], grund: str, vertraege: list[dict[str, A
         "titel": f"Wozu gehört das Dokument „{dk.get('titel') or dk.get('schluessel')}“?",
         "unter": " · ".join(x for x in unter if x),
         "hinweis": grund + ("\nEine Übersicht nennt viele Verträge – sie lässt sich nur ignorieren."
-                            if uebersicht else "\nVertrag wählen oder ignorieren. Ansehen kannst du das Dokument "
-                                               "in der Karte im Reiter „Dokumente“."),
+                            if uebersicht else "\nDas Dokument steht direkt hier („Dokument anzeigen“)."),
+        **datei_felder(dk),
         "aktionen": [],
     }
     if not uebersicht:
@@ -238,7 +358,9 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
         if x[2].get("art") == "befund":
             je_befund.setdefault(str(x[2].get("befund")), []).append(x)
     for b in sorted(befunde, key=lambda x: rang.get(x.get("schwere"), 2)):
-        e, offen = befund_eintrag(b, namen, heute, je_befund.get(str(b.get("id"))))
+        e, offen = befund_eintrag(b, namen, heute, je_befund.get(str(b.get("id"))), erg.get("personen"))
+        if offen:
+            e.update(befund_belege(b, erg))
         (offen_b if offen else zu_b).append(e)
     offene = {str(b["id"]) for b in befunde if b.get("offen", True)}
     doks: list[dict[str, Any]] = []
@@ -251,6 +373,7 @@ def gruppen(ergebnis: dict[str, Any] | None, heute: str, mit_verworfen: bool = F
          "text": "Befunde aus peBs Versicherungen & Verträge (Reiter „Prüfung“ und Markierungen am Vertrag).\n"
                  "„Erledigt“ und „Nichts zu tun“ schließen ab; „Anders beantworten …“ bietet zu prüfen, zu klären, "
                  "wartet auf Antwort, später, nein – mache ich nicht und ignoriert, dazu eine Notiz.\n"
+                 "Unter jedem Befund stehen die Vertragsdaten, die Dokumente zum Öffnen, Zahlungen und Quellen.\n"
                  "Fehlt eine Zahlung, gibt es zusätzlich „Läuft noch“ und „Ist beendet“.\n"
                  "Abgeschlossenes verschwindet hier, im Reiter „Prüfung“ und am Vertrag; „Wieder öffnen“ holt es zurück.",
          "leer": "Keine offenen Befunde.", "eintraege": offen_b, "verworfen": zu_b if mit_verworfen else []},

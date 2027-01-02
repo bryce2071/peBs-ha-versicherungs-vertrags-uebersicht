@@ -781,6 +781,17 @@ class Uebersicht:
                 felder["ende"] = sonder["beendet"]["ende"]
             await self.async_vertrag_speichern(vid, felder)
             return {"ok": True, "text": "Beim Vertrag als beendet eingetragen."}
+        vid = (b.get("vertraege") or [""])[0]
+        if aktion.startswith("person:") and b.get("regel") == "daten_person" and vid:  # ab 1.41.0
+            person = aktion.split(":", 1)[1]
+            if person not in {p["id"] for p in (self.ergebnis or {}).get("personen") or []}:
+                return {"ok": False, "fehler": "Diese Person gibt es nicht."}
+            await self.async_vertrag_speichern(vid, {"personen": [person]})
+            return {"ok": True, "text": "Person beim Vertrag eingetragen."}
+        if aktion in ("status:aktiv", "status:beendet") and vid and \
+                b.get("regel") in ("daten_unbestaetigt", "daten_status"):
+            await self.async_vertrag_speichern(vid, {"status": aktion.split(":", 1)[1]})
+            return {"ok": True, "text": "Beim Vertrag eingetragen."}
         try:
             a = assi.befund_antwort(aktion, werte)
         except ValueError as err:

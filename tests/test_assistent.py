@@ -90,3 +90,35 @@ def test_gleiche_vertragsnamen_nur_einmal():
                                      "offen": True}]}, "dokumente": []}
     assert assi.gruppen(erg, HEUTE)[0]["eintraege"][0]["unter"] == "Prüfen · Muster"
 
+
+
+def test_jede_frage_bringt_ihre_belege_mit():
+    """Ab 1.41.0 (Regel vom 2.1.2027): Dokumente, Vertragsdaten, Zahlungen und Quellen stehen in der Frage."""
+    erg = _ergebnis()
+    drive = "drive:/Ordner/Rechnung alt.pdf"
+    erg["personen"] = [{"id": "person.mia", "name": "Mia"}]
+    erg["vertraege"][0].update(beitrag=10.0, zahlweise="monatlich", jahresbeitrag=120.0, dokumente=[
+        {"schluessel": "paperless:3", "titel": "Police", "datum": "2026-01-01", "art": "police"},
+        {"schluessel": "paperless:9", "titel": "Rechnung neu", "datum": "2026-12-01", "art": "rechnung"},
+        {"schluessel": drive, "titel": "Rechnung alt", "datum": "2025-12-01", "art": "rechnung"}],
+        verlauf=[{"datum": "2025-12-01", "jahresbeitrag": 100.0, "dokument": drive},
+                 {"datum": "2026-12-01", "jahresbeitrag": 120.0, "dokument": "paperless:9"}])
+    erg["konto"] = {"ohne_vertrag": [{"schluessel": "77", "empfaenger": "Muster AG", "zahlungen": [
+        {"datum": "2026-11-01", "betrag": 5.0}, {"datum": "2026-12-01", "betrag": 5.0}]}]}
+    erg["pruefung"]["befunde"] += [
+        {"id": "preis:v1:2026-12-01", "regel": "preis", "schwere": "mittel", "titel": "teurer", "text": "", "offen": True,
+         "vertraege": ["v1"], "aenderung": {"von": "2025-12-01", "bis": "2026-12-01"},
+         "quellen": [{"name": "Gesetz", "url": "https://example.org"}]},
+        {"id": "ohne_vertrag:77", "regel": "ohne_vertrag", "schwere": "mittel", "titel": "?", "text": "", "offen": True,
+         "vertraege": []},
+        {"id": "daten_person:v1", "regel": "daten_person", "schwere": "info", "titel": "für wen?", "text": "",
+         "offen": True, "vertraege": ["v1"]}]
+    pr, dok, _ = assi.gruppen(erg, HEUTE)
+    je = {e["id"]: e for e in pr["eintraege"]}
+    z = je["preis:v1:2026-12-01"]["details"]
+    assert [x.get("paperless_id") for x in z] == [9, None, 3] and z[1]["datei"].startswith("/api/pebs_versicherungen/")
+    assert "120,00 €" in z[0]["text"] and je["preis:v1:2026-12-01"]["quellen"][0]["url"]
+    assert [x["betrag"] for x in je["ohne_vertrag:77"]["details"]] == [5.0, 5.0]
+    assert "person:person.mia" in [a["key"] for a in je["daten_person:v1"]["aktionen"]]
+    assert all(e.get("paperless_id") or e.get("datei") for e in dok["eintraege"])
+    assert "in der Karte" not in str([e["hinweis"] for e in dok["eintraege"]])

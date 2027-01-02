@@ -528,3 +528,15 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Karte: `wissenHtml` (blauer Kasten `.pebs-wissen`, Feld `wissen.satz`). Erklärt unter „Wichtig zu wissen“ („Lernt aus deinen
   Antworten“) samt Aufbewahrung. Neue Integrationen mit Hinweisen: `lernen.py` ebenso einbauen.
 - Test: `tests/test_lernen.py`.
+
+## Jede Frage bringt ihre Belege mit (ab 1.41.0)
+
+- Regel des Nutzers vom 2.1.2027 für alle peBs-Integrationen: Was er entscheiden soll, muss er dort ansehen können, wo er
+  entscheidet – Dokumente, Vertragsdaten, Zahlungen, Quellen. Kein „ansehen in der Karte“, kein bloßer Dateiname; und
+  erst selbst nachsehen, dann fragen.
+- `assistent.befund_belege(b, erg)`: `tabelle` (Vertrag), `details` (bis 8 Dokumente mit `paperless_id` bzw. `datei` aus
+  Synology Drive, bei Beitragserhöhungen die neue und alte Rechnung zuerst; bei `ohne_vertrag` die Zahlungen, bei Krypto
+  die Käufe), `quellen` (anklickbar ab peBs Assistent 1.119.0). `dokument_eintrag` trägt die Datei selbst.
+- Antworten statt „in der Karte zuordnen“: `daten_person` → `person:<id>`, `daten_unbestaetigt`/`daten_status` →
+  `status:aktiv`/`status:beendet`, `ohne_vertrag` → Hochladen. Neue Regeln in `pruefung.py` müssen hier Belege haben.
+  Test: `test_jede_frage_bringt_ihre_belege_mit`.
